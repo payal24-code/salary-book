@@ -56,9 +56,11 @@ This update adds the features deferred in Phase 1:
 
 - **`date/time field value out of range: "2026-12-32"`** — fixed in the app code;
   push the latest version and hard-refresh the browser.
-- **`record "new" has no field "deduction_amount"`** — the original Phase 2
-  migration was not fully applied. Re-run `phase2-migration.sql` (it is safe to
-  re-run; it adds the missing column and updates the activity trigger).
+- **`record "new" has no field "deduction_amount"`** (including
+  `Could not save attendance: …`) — the activity-log trigger function in your
+  database is the old version. Run `supabase/hotfix-log-activity.sql` once in
+  SQL Editor; it replaces that function and fixes every table's trigger at the
+  same time. Re-running `phase2-migration.sql` also fixes it.
 - **`Could not find the table 'public.deductions' in the schema cache`** — after
   re-running `phase2-migration.sql`, re-run `phase2-fixes-migration.sql`.
   That file now ends with a schema-cache reload. If the message persists, open
