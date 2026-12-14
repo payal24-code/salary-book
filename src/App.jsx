@@ -5,21 +5,26 @@ import { getRecentMonths, currentMonthKey } from "./lib/utils";
 import { supabase } from "./lib/supabaseClient";
 import Icon from "./components/Icon";
 import Login from "./pages/Login";
+import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import CompaniesPage from "./pages/Companies";
 import EmployeesPage from "./pages/Employees";
 import EmployeeDetailPage from "./pages/EmployeeDetail";
 import ReportsPage from "./pages/Reports";
+import AdminPage from "./pages/Admin";
+import TeamPage from "./pages/Team";
+import OperatorDashboard from "./pages/OperatorDashboard";
 
 const NAV = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "companies", label: "Companies", icon: "building" },
   { key: "employees", label: "Employees", icon: "users" },
+  { key: "team", label: "Team", icon: "team" },
   { key: "reports", label: "Reports", icon: "reports" },
 ];
 
 function AppShell() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isAdmin } = useAuth();
   const [toasts, setToasts] = useState([]);
   const pushToast = useCallback((msg, tone = "success") => {
     const id = `toast_${Date.now()}_${Math.random()}`;
@@ -79,14 +84,14 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex">
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white border-r border-slate-100 sticky top-0 h-screen">
-        <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} />
+        <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} />
       </aside>
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setSidebarOpen(false)} />
           <aside className="absolute left-0 top-0 h-full w-64 bg-white shadow-xl">
-            <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} />
+            <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} />
           </aside>
         </div>
       )}
@@ -131,6 +136,8 @@ function AppShell() {
           {page === "employees" && <EmployeesPage ctx={ctx} />}
           {page === "employeeDetail" && <EmployeeDetailPage ctx={ctx} employeeId={selectedEmployeeId} back={() => navigate("employees")} />}
           {page === "reports" && <ReportsPage ctx={ctx} />}
+          {page === "team" && <TeamPage ctx={ctx} />}
+          {page === "admin" && isAdmin && <AdminPage />}
         </main>
       </div>
 
@@ -146,7 +153,7 @@ function AppShell() {
   );
 }
 
-function SidebarContent({ page, navigate, userEmail, onSignOut }) {
+function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-100">
@@ -166,6 +173,12 @@ function SidebarContent({ page, navigate, userEmail, onSignOut }) {
             </button>
           );
         })}
+        {isAdmin && (
+          <button onClick={() => navigate("admin")} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors mt-2 pt-3 border-t border-slate-100 ${page === "admin" ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"}`}>
+            <Icon name="shield" size={18} />
+            Admin
+          </button>
+        )}
       </nav>
       <div className="p-3 space-y-2">
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -180,11 +193,23 @@ function SidebarContent({ page, navigate, userEmail, onSignOut }) {
 }
 
 function Gate() {
-  const { session } = useAuth();
+  const { session, isPasswordRecovery, isOperator, operatorLoading } = useAuth();
   if (session === undefined) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }
+  // A user who clicked a "reset password" email link lands here with a
+  // temporary recovery session — show the reset form instead of the
+  // normal dashboard, even though technically a session exists.
+  if (isPasswordRecovery) return <ResetPassword />;
   if (!session) return <Login />;
+  // Wait until we know for certain whether this login is a restricted
+  // operator account before deciding which shell to render — rendering
+  // the owner's full AppShell even briefly for an operator would be a
+  // real (if momentary) data exposure, not just a UI glitch.
+  if (operatorLoading) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
+  }
+  if (isOperator) return <OperatorDashboard />;
   return <AppShell />;
 }
 

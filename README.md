@@ -1,5 +1,105 @@
 # Salary Calci — SaaS edition
 
+## Deploying this update (Operator role — Phase 1)
+
+This adds a second, restricted login type ("Operator") that an owner can
+invite for any one of their companies. An operator can only mark attendance
+and record advances for that single company's employees — nothing else,
+enforced by the database itself, not just hidden in the interface.
+
+**What this phase does NOT include yet** (planned for later phases, on top
+of this foundation): daily per-day attendance records, the 7-day
+auto-absent rule, holiday/weekly-off calendar, deductions column,
+correction-request workflow, month-lock, activity log, and company-based
+employee IDs. This phase only builds the role/permission/security
+foundation those features will sit on.
+
+### 1. Run the new SQL migration
+1. Supabase dashboard → **SQL Editor → New query**
+2. Paste the full contents of `supabase/operator-migration.sql` and run it
+3. Requires `admin-migration.sql` to already have been run first (it is — see below)
+4. Purely additive — does not touch any existing data
+
+### 2. Deploy the Edge Function (this is the new, more involved step)
+This function is what actually creates an operator's login. It must run on
+Supabase's servers, never in the browser, because it needs a special admin
+key.
+1. Install the Supabase CLI if you don't have it: `npm install -g supabase`
+2. From inside the `salary-saas` folder, log in and link your project:
+   ```
+   supabase login
+   supabase link --project-ref YOUR_PROJECT_REF
+   ```
+   (Find `YOUR_PROJECT_REF` in your Supabase project's URL or Settings → General)
+3. Deploy the function:
+   ```
+   supabase functions deploy invite-operator
+   ```
+4. No extra secrets to set — Supabase automatically gives every Edge
+   Function access to your project's URL and service-role key.
+
+### 3. Push the updated frontend code
+Push this folder to your GitHub repo as usual; Vercel auto-deploys.
+
+### What's new for users
+- Owners see a new **Team** item in the sidebar: invite an operator by
+  email for any one company, toggle their two permissions (mark
+  attendance / add advances) on or off at any time, and suspend or
+  reactivate their login.
+- The invited operator gets Supabase's standard invite email, sets their
+  own password, and on login sees a single-page view of just their
+  company's employees — nothing else in the app.
+- The owner's own access is completely unchanged and always has full control.
+
+### Testing checklist before telling anyone about this
+1. Log in as the owner, go to Team, invite an operator using an email you
+   personally control
+2. Check that email, set the password, log in as that operator
+3. Confirm they see ONLY the one company, cannot navigate anywhere else,
+   and their attendance/advance entries actually save
+4. Back in the owner's login, confirm the entry shows up correctly on
+   that employee's normal dashboard view
+5. Try suspending the operator and confirm they're locked out immediately
+
+---
+
+## Deploying this update (forgot password + admin role)
+
+If you're updating an existing live deployment, do these two things **in order**:
+
+### 1. Run the new SQL migration (database change — do this first)
+1. Supabase dashboard → your project → **SQL Editor → New query**
+2. Paste the full contents of `supabase/admin-migration.sql` and run it
+3. This is additive only — it does **not** touch or delete any existing
+   companies/employees/records/advances/payments. It adds a `profiles` table
+   and widens the security rules so an admin account can also see everyone's data.
+4. At the bottom of that file is a commented-out line — run it separately,
+   with your own login email, to make your account an admin:
+   ```sql
+   update profiles set is_admin = true where email = 'your-login-email@example.com';
+   ```
+
+### 2. Set the password-reset redirect URL (one-time, if not already done)
+1. Supabase dashboard → **Authentication → URL Configuration**
+2. Set **Site URL** to your deployed app's URL
+3. Add the same URL under **Redirect URLs**
+
+### 3. Push the updated code
+Push this folder's contents to your GitHub repo (replacing the old files).
+Vercel will auto-deploy. No new environment variables are needed — it still
+only uses the same `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` as before.
+
+### What's new for users
+- A "Forgot password?" link on the login screen that emails a reset link
+- Whoever you marked `is_admin = true` for sees an extra **Admin** item in
+  the sidebar — a read-only list of every signed-up user with their
+  companies, employees, and outstanding salary. Clicking a user drills into
+  their companies/employees. Nothing can be edited from the admin view —
+  edits still only happen inside each account's own login, by design.
+
+---
+
+
 This is the rebuilt version of your Salary Calci app: a proper Vite build (no CDN/Babel-in-browser),
 real accounts via Supabase Auth, a shared Postgres database instead of localStorage, and real
 PDF/Excel export in the Reports page.
@@ -55,6 +155,3 @@ src/
 supabase/
   schema.sql       Run this once in your Supabase SQL Editor
 ```
-"# salary-calci" 
-"# salary-calci" 
-"# salary-calci" 

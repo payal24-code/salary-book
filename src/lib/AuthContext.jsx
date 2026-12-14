@@ -5,19 +5,81 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = loading, null = logged out
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [profile, setProfile] = useState(null); // { id, email, is_admin }
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [operatorInfo, setOperatorInfo] = useState(null); // null = not an operator account
+  const [operatorLoading, setOperatorLoading] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // Supabase fires this specific event when the user arrives via a
+      // "reset password" email link. We use it to show the reset-password
+      // screen instead of logging them straight into the app.
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true);
+      }
       setSession(newSession);
     });
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setProfile(null);
+      setProfileLoading(false);
+      return;
+    }
+    setProfileLoading(true);
+    supabase
+      .from("profiles")
+      .select("id, email, is_admin")
+      .eq("id", userId)
+      .single()
+      .then(({ data, error }) => {
+        if (error) console.error("Could not load profile:", error);
+        setProfile(data || null);
+        setProfileLoading(false);
+      });
+  }, [session?.user?.id]);
+
+  // Find out whether this login is a restricted factory/site operator
+  // account rather than a normal owner account. A row here means yes --
+  // and tells us exactly which one company and which actions they're
+  // allowed to perform.
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setOperatorInfo(null);
+      setOperatorLoading(false);
+      return;
+    }
+    setOperatorLoading(true);
+    supabase
+      .from("operators")
+      .select("id, owner_id, company_id, status, can_mark_attendance, can_add_advances")
+      .eq("id", userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error) console.error("Could not load operator record:", error);
+        setOperatorInfo(data || null);
+        setOperatorLoading(false);
+      });
+  }, [session?.user?.id]);
+
   const value = {
     session,
     user: session?.user || null,
+    isPasswordRecovery,
+    clearPasswordRecovery: () => setIsPasswordRecovery(false),
     signOut: () => supabase.auth.signOut(),
+    isAdmin: !!profile?.is_admin,
+    profileLoading,
+    operatorInfo,
+    isOperator: !!operatorInfo,
+    operatorLoading,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
