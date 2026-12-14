@@ -3,7 +3,7 @@ import autoTable from "jspdf-autotable";
 import { inr } from "./utils";
 
 /** Generates a real, downloadable salary-slip PDF for one employee/month. */
-export function downloadSalarySlip({ company, employee, monthLabel, presentDays, otHours, basic, ot, gross, advances, payments, outstanding }) {
+export function downloadSalarySlip({ company, employee, monthLabel, presentDays, otHours, basic, ot, gross, deduction = 0, advances, payments, outstanding }) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -17,7 +17,7 @@ export function downloadSalarySlip({ company, employee, monthLabel, presentDays,
   doc.text("Salary Slip", pageWidth / 2, 88, { align: "center" });
 
   doc.setFontSize(10);
-  doc.text(`Employee: ${employee.name}`, 40, 120);
+  doc.text(`Employee: ${employee.name}${employee.code ? ` (${employee.code})` : ""}`, 40, 120);
   doc.text(`Month: ${monthLabel}`, 40, 136);
   doc.text(`Present Days: ${presentDays}`, 40, 152);
   doc.text(`OT Hours: ${otHours}`, 40, 168);
@@ -29,6 +29,7 @@ export function downloadSalarySlip({ company, employee, monthLabel, presentDays,
       ["Basic Salary", inr(basic)],
       ["Overtime Salary", inr(ot)],
       ["Gross Salary", inr(gross)],
+      ["Deductions", "- " + inr(deduction)],
       ["Total Advances", "- " + inr(advances)],
       ["Total Payments", "- " + inr(payments)],
       ["Net Outstanding", inr(outstanding)],

@@ -6,7 +6,7 @@ import { downloadSalarySlip } from "../lib/pdf";
 import { downloadExcelReport } from "../lib/excel";
 
 export default function ReportsPage({ ctx }) {
-  const { companies, employees, grossFor, advancesForMonth, paymentsForMonth, outstandingFor, pushToast, months, currentMonth } = ctx;
+  const { companies, employees, grossFor, deductionFor, advancesForMonth, paymentsForMonth, outstandingFor, pushToast, months, currentMonth } = ctx;
   const [month, setMonth] = useState(currentMonth);
   const [company, setCompany] = useState("all");
   const [slipEmployee, setSlipEmployee] = useState(employees[0]?.id || "");
@@ -15,17 +15,19 @@ export default function ReportsPage({ ctx }) {
   const scopedEmployees = employees.filter((e) => company === "all" || e.companyId === company);
   const summary = scopedEmployees.reduce((acc, e) => {
     const g = grossFor(e.id, month);
+    const d = deductionFor(e.id, month);
     const a = advancesForMonth(e.id, month).reduce((s, x) => s + x.amount, 0);
     const p = paymentsForMonth(e.id, month).reduce((s, x) => s + x.amount, 0);
-    acc.gross += g.gross; acc.advances += a; acc.payments += p; acc.outstanding += g.gross - a - p;
+    acc.gross += g.gross; acc.deductions += d; acc.advances += a; acc.payments += p; acc.outstanding += g.gross - d - a - p;
     return acc;
-  }, { gross: 0, advances: 0, payments: 0, outstanding: 0 });
+  }, { gross: 0, deductions: 0, advances: 0, payments: 0, outstanding: 0 });
 
   const slipEmp = employees.find((e) => e.id === slipEmployee);
   const slipCo = companies.find((c) => c.id === slipEmp?.companyId);
   const slipData = slipEmp ? grossFor(slipEmp.id, month) : null;
   const slipAdv = slipEmp ? advancesForMonth(slipEmp.id, month).reduce((s, x) => s + x.amount, 0) : 0;
   const slipPay = slipEmp ? paymentsForMonth(slipEmp.id, month).reduce((s, x) => s + x.amount, 0) : 0;
+  const slipDeduction = slipEmp ? deductionFor(slipEmp.id, month) : 0;
 
   const handleSlipDownload = () => {
     if (!slipEmp || !slipData) return;
@@ -33,14 +35,15 @@ export default function ReportsPage({ ctx }) {
       company: slipCo, employee: slipEmp, monthLabel,
       presentDays: slipData.presentDays, otHours: slipData.otHours,
       basic: slipData.basic, ot: slipData.ot, gross: slipData.gross,
-      advances: slipAdv, payments: slipPay, outstanding: slipData.gross - slipAdv - slipPay,
+      advances: slipAdv, payments: slipPay, deduction: slipDeduction,
+      outstanding: slipData.gross - slipDeduction - slipAdv - slipPay,
     });
     pushToast("Salary slip downloaded");
   };
 
   const handleExcelDownload = () => {
     const scopeLabel = company === "all" ? "All Companies" : companies.find((c) => c.id === company)?.name || "Report";
-    downloadExcelReport({ monthLabel, scopeLabel, employees: scopedEmployees, companies, grossFor, advancesForMonth, paymentsForMonth, month });
+    downloadExcelReport({ monthLabel, scopeLabel, employees: scopedEmployees, companies, grossFor, deductionFor, advancesForMonth, paymentsForMonth, month });
     pushToast("Excel report downloaded");
   };
 
@@ -73,6 +76,7 @@ export default function ReportsPage({ ctx }) {
         <ReportCard icon="reports" title="Monthly Summary" desc="Aggregate gross salary, advances, payments & outstanding for the month.">
           <div className="space-y-2 text-sm mb-3">
             <Row label="Total Gross" value={inr(summary.gross)} />
+            <Row label="Total Deductions" value={inr(summary.deductions)} tone="amber" />
             <Row label="Total Advances" value={inr(summary.advances)} />
             <Row label="Total Payments" value={inr(summary.payments)} />
             <Row label="Total Outstanding" value={inr(summary.outstanding)} bold tone="rose" />
@@ -102,14 +106,16 @@ export default function ReportsPage({ ctx }) {
             <span className="text-slate-400">Month</span><span className="text-right font-medium text-slate-700">{monthLabel}</span>
             <span className="text-slate-400">Present Days</span><span className="text-right font-medium text-slate-700">{slipData.presentDays}</span>
             <span className="text-slate-400">OT Hours</span><span className="text-right font-medium text-slate-700">{slipData.otHours}</span>
+            {slipEmp.code && <><span className="text-slate-400">Employee ID</span><span className="text-right font-medium text-slate-700">{slipEmp.code}</span></>}
           </div>
           <div className="space-y-2 text-sm border-t border-slate-100 pt-3">
             <Row label="Basic Salary" value={inr(slipData.basic)} />
             <Row label="Overtime Salary" value={inr(slipData.ot)} />
             <Row label="Gross Salary" value={inr(slipData.gross)} bold />
+            <Row label="Deductions" value={"- " + inr(slipDeduction)} tone="amber" />
             <Row label="Total Advances" value={"- " + inr(slipAdv)} tone="amber" />
             <Row label="Total Payments" value={"- " + inr(slipPay)} tone="green" />
-            <div className="border-t border-slate-100 pt-2"><Row label="Net Outstanding" value={inr(slipData.gross - slipAdv - slipPay)} bold tone="rose" /></div>
+            <div className="border-t border-slate-100 pt-2"><Row label="Net Outstanding" value={inr(slipData.gross - slipDeduction - slipAdv - slipPay)} bold tone="rose" /></div>
           </div>
         </div>
       )}

@@ -37,7 +37,10 @@ export default function CompaniesPage({ ctx }) {
               </div>
               <h3 className="text-base font-semibold text-slate-800 mt-3">{c.name}</h3>
               <p className="text-xs text-slate-400 mt-0.5">{c.location}</p>
-              {c.type && <Badge tone="indigo">{c.type}</Badge>}
+              <div className="flex gap-1.5 flex-wrap mt-2">
+                {c.type && <Badge tone="indigo">{c.type}</Badge>}
+                {c.codePrefix && <Badge tone="slate">IDs: {c.codePrefix}-</Badge>}
+              </div>
               <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-100">
                 <div><p className="text-lg font-bold text-slate-800">{emps.length}</p><p className="text-xs text-slate-400">Employees</p></div>
                 <div><p className="text-lg font-bold text-rose-600">{inr(outstanding)}</p><p className="text-xs text-slate-400">Outstanding</p></div>

@@ -38,7 +38,7 @@ export function useAdminOverview(enabled) {
     setProfiles(p.data || []);
     setCompanies((c.data || []).map((r) => ({ id: r.id, userId: r.user_id, name: r.name, location: r.location || "", type: r.type || "" })));
     setEmployees((e.data || []).map((r) => ({ id: r.id, userId: r.user_id, companyId: r.company_id, name: r.name, dailyWage: Number(r.daily_wage), otRate: Number(r.ot_rate) })));
-    setMonthlyRecords((m.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, month: r.month, presentDays: Number(r.present_days), otHours: Number(r.ot_hours) })));
+    setMonthlyRecords((m.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, month: r.month, presentDays: Number(r.present_days), otHours: Number(r.ot_hours), deduction: Number(r.deduction_amount || 0) })));
     setAdvances((a.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" })));
     setPayments((pay.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" })));
     setLoading(false);

@@ -1,35 +1,55 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
 import { inr, currentMonthKey } from "../lib/utils";
 import Icon from "../components/Icon";
+import AttendanceGrid from "../components/AttendanceGrid";
+import { Modal, Badge } from "../components/UI";
+import { AdvanceForm, CorrectionRequestForm } from "../components/Forms";
 
 export default function OperatorDashboard() {
   const { operatorInfo, signOut, user } = useAuth();
   const [company, setCompany] = useState(null);
   const [employees, setEmployees] = useState([]);
-  const [records, setRecords] = useState([]); // this month's monthly_records
+  const [days, setDays] = useState([]);
+  const [holidays, setHolidays] = useState([]);
+  const [locks, setLocks] = useState([]);
+  const [advances, setAdvances] = useState([]);
+  const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
-  const [advanceFor, setAdvanceFor] = useState(null); // employee being given an advance
+  const [advanceFor, setAdvanceFor] = useState(null);
+  const [correctionFor, setCorrectionFor] = useState(null);
 
   const month = currentMonthKey();
+  const locked = locks.some((l) => l.month === month);
+  const monthStart = `${month}-01`;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [co, emps, recs] = await Promise.all([
-      supabase.from("companies").select("id, name, location").eq("id", operatorInfo.company_id).single(),
-      supabase.from("employees").select("id, name, daily_wage, ot_rate").eq("company_id", operatorInfo.company_id).order("name"),
-      supabase.from("monthly_records").select("*").eq("month", month),
+    const [co, emps, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
+      supabase.from("companies").select("id, name, location, code_prefix").eq("id", operatorInfo.company_id).single(),
+      supabase.from("employees").select("id, employee_code, name, daily_wage, ot_rate").eq("company_id", operatorInfo.company_id).order("employee_code"),
+      supabase.from("attendance_days").select("*").eq("company_id", operatorInfo.company_id).gte("day", monthStart).lt("day", `${month}-32`),
+      supabase.from("holidays").select("*").eq("company_id", operatorInfo.company_id).gte("holiday_date", monthStart).lt("holiday_date", `${month}-32`),
+      supabase.from("month_locks").select("*").eq("company_id", operatorInfo.company_id).eq("month", month),
+      supabase.from("advances").select("*").gte("date", monthStart).lt("date", `${month}-32`),
+      supabase.from("correction_requests").select("*").eq("company_id", operatorInfo.company_id).eq("month", month).order("created_at", { ascending: false }),
     ]);
-    if (co.error) setError(co.error.message);
+
+    const err = [co, emps, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
+    if (err) setError(err.error.message);
     setCompany(co.data || null);
     setEmployees(emps.data || []);
-    setRecords(recs.data || []);
+    setDays(dayRows.data || []);
+    setHolidays((holidayRows.data || []).map((h) => ({ ...h, companyId: h.company_id, date: h.holiday_date })));
+    setLocks(lockRows.data || []);
+    setAdvances(advanceRows.data || []);
+    setRequests(requestRows.data || []);
     setLoading(false);
-  }, [operatorInfo.company_id, month]);
+  }, [operatorInfo.company_id, month, monthStart]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -38,49 +58,59 @@ export default function OperatorDashboard() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const saveAttendance = async (employeeId, presentDays, otHours) => {
-    const existing = records.find((r) => r.employee_id === employeeId && r.month === month);
-    let result;
-    if (existing) {
-      result = await supabase
-        .from("monthly_records")
-        .update({ present_days: presentDays, ot_hours: otHours })
-        .eq("id", existing.id);
-    } else {
-      result = await supabase.from("monthly_records").insert({
-        employee_id: employeeId,
-        month,
-        present_days: presentDays,
-        ot_hours: otHours,
-        entered_by: user.id,
-        user_id: operatorInfo.owner_id,
-      });
-    }
-    if (result.error) {
-      // Most likely cause: this entry is outside the editable window and
-      // is now locked, or the owner has turned this permission off.
-      setError("Could not save: " + result.error.message);
-      return;
-    }
+  const saveAttendance = async (employeeId, day, { status, otHours, note }) => {
+    if (locked || !operatorInfo.can_mark_attendance) return;
+    const { error } = await supabase.from("attendance_days").upsert({
+      owner_id: operatorInfo.owner_id,
+      company_id: operatorInfo.company_id,
+      employee_id: employeeId,
+      day,
+      status,
+      ot_hours: Number(otHours) || 0,
+      note: note || null,
+      entered_by: user.id,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "employee_id,day" });
+    if (error) { setError("Could not save attendance: " + error.message); return; }
     showToast("Attendance saved");
     load();
   };
 
-  const addAdvance = async (employeeId, date, amount, note) => {
+  const addAdvance = async (employeeId, { date, amount, note }) => {
     const { error } = await supabase.from("advances").insert({
+      owner_id: operatorInfo.owner_id,
+      user_id: operatorInfo.owner_id,
       employee_id: employeeId,
       date,
       amount,
       note: note || "Advance payment",
       entered_by: user.id,
-      user_id: operatorInfo.owner_id,
     });
-    if (error) {
-      setError("Could not save advance: " + error.message);
-      return;
-    }
+    if (error) { setError("Could not save advance: " + error.message); return; }
     setAdvanceFor(null);
     showToast("Advance recorded");
+    load();
+  };
+
+  const submitCorrection = async ({ employeeId, day, entityType, entityId, requestedValue, reason }) => {
+    const requestMonth = (day || requestedValue.date || "").slice(0, 7) || month;
+    const { error } = await supabase.from("correction_requests").insert({
+      owner_id: operatorInfo.owner_id,
+      company_id: operatorInfo.company_id,
+      employee_id: employeeId,
+      month: requestMonth,
+      day: entityType === "attendance" ? day : null,
+      entity_type: entityType,
+      entity_id: entityId,
+      requested_value: requestedValue,
+      reason,
+      requested_by: user.id,
+      status: "pending",
+    });
+    if (error) { setError("Could not send correction request: " + error.message); return; }
+    setCorrectionFor(null);
+    showToast("Correction request sent to the owner");
+    load();
   };
 
   if (operatorInfo.status === "suspended") {
@@ -103,7 +133,7 @@ export default function OperatorDashboard() {
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 font-bold text-sm">₹</div>
             <div className="leading-tight">
               <p className="text-sm font-bold text-slate-800">{company?.name || "Loading…"}</p>
-              <p className="text-[11px] text-slate-400">Attendance & Advances</p>
+              <p className="text-[11px] text-slate-400">Daily Attendance & Advances · {month}</p>
             </div>
           </div>
           <button onClick={signOut} className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1">
@@ -115,33 +145,109 @@ export default function OperatorDashboard() {
       <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
         {loading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
         {error && <p className="text-sm text-rose-600 bg-rose-50 rounded-lg px-4 py-2.5">{error}</p>}
-
+        {locked && (
+          <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-100 rounded-xl px-4 py-3">
+            <Icon name="lock" size={15} /> {month} is locked by the owner. You can view records but cannot make changes.
+          </div>
+        )}
         {!loading && employees.length === 0 && (
           <p className="text-center text-sm text-slate-400 py-10">No employees have been added to this company yet.</p>
         )}
 
         {employees.map((e) => {
-          const rec = records.find((r) => r.employee_id === e.id);
+          const employeeDays = days.filter((d) => d.employee_id === e.id);
+          const employeeAdvances = advances.filter((a) => a.employee_id === e.id);
           return (
-            <EmployeeRow
-              key={e.id}
-              employee={e}
-              record={rec}
-              canMarkAttendance={operatorInfo.can_mark_attendance}
-              canAddAdvances={operatorInfo.can_add_advances}
-              onSaveAttendance={saveAttendance}
-              onOpenAdvance={() => setAdvanceFor(e)}
-            />
+            <div key={e.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
+                    {e.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">{e.name}</p>
+                    <p className="text-xs text-slate-400">{[e.employee_code, `${inr(e.daily_wage)}/day`, `${inr(e.ot_rate)}/hr OT`].filter(Boolean).join(" · ")}</p>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  {operatorInfo.can_add_advances && (
+                    <button disabled={locked} onClick={() => setAdvanceFor(e)} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1 disabled:text-slate-300">
+                      <Icon name="plus" size={13} /> Advance
+                    </button>
+                  )}
+                  <button onClick={() => setCorrectionFor({ employee: e, entityType: "attendance", entries: employeeAdvances })} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1">
+                    <Icon name="flag" size={13} /> Request fix
+                  </button>
+                </div>
+              </div>
+
+              {operatorInfo.can_mark_attendance ? (
+                <AttendanceGrid
+                  employee={{ id: e.id }}
+                  companyId={operatorInfo.company_id}
+                  month={month}
+                  days={employeeDays.map((d) => ({
+                    id: d.id, employeeId: d.employee_id, day: d.day,
+                    status: d.status, otHours: Number(d.ot_hours), note: d.note || "",
+                  }))}
+                  holidays={holidays}
+                  locked={locked}
+                  canEdit={!locked}
+                  onSave={(day, values) => saveAttendance(e.id, day, values)}
+                  onRequestCorrection={(day) => setCorrectionFor({ employee: e, day, entityType: "attendance", entries: employeeAdvances })}
+                />
+              ) : (
+                <p className="text-xs text-slate-400">You don't have permission to mark attendance.</p>
+              )}
+            </div>
           );
         })}
+
+        {requests.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+            <h3 className="text-sm font-semibold text-slate-700 mb-3">Your correction requests</h3>
+            <div className="space-y-2">
+              {requests.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-600 truncate">{r.entity_type} · {r.reason}</span>
+                  <Badge tone={r.status === "pending" ? "amber" : r.status === "approved" ? "green" : "rose"}>{r.status}</Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </main>
 
       {advanceFor && (
-        <AdvanceModal
-          employee={advanceFor}
-          onClose={() => setAdvanceFor(null)}
-          onSubmit={(date, amount, note) => addAdvance(advanceFor.id, date, amount, note)}
-        />
+        <Modal open onClose={() => setAdvanceFor(null)} title={`Advance — ${advanceFor.name}`}>
+          <AdvanceForm
+            defaultDate={`${month}-${String(new Date().getDate()).padStart(2, "0")}`}
+            onClose={() => setAdvanceFor(null)}
+            onSubmit={(data) => addAdvance(advanceFor.id, data)}
+          />
+        </Modal>
+      )}
+
+      {correctionFor && (
+        <Modal open onClose={() => setCorrectionFor(null)} title="Request a Correction">
+          <CorrectionRequestForm
+            initial={{
+              employeeId: correctionFor.employee.id,
+              month,
+              day: correctionFor.day,
+              date: correctionFor.day,
+              entityType: correctionFor.entityType,
+              status: days.find((d) => d.employee_id === correctionFor.employee.id && d.day === correctionFor.day)?.status || "present",
+              otHours: Number(days.find((d) => d.employee_id === correctionFor.employee.id && d.day === correctionFor.day)?.ot_hours || 0),
+            }}
+            entries={correctionFor.entries || []}
+            onClose={() => setCorrectionFor(null)}
+            onSubmit={(data) => submitCorrection({
+              ...data,
+              employeeId: correctionFor.employee.id,
+            })}
+          />
+        </Modal>
       )}
 
       {toast && (
@@ -149,119 +255,6 @@ export default function OperatorDashboard() {
           {toast}
         </div>
       )}
-    </div>
-  );
-}
-
-function EmployeeRow({ employee, record, canMarkAttendance, canAddAdvances, onSaveAttendance, onOpenAdvance }) {
-  const [presentDays, setPresentDays] = useState(record?.present_days ?? "");
-  const [otHours, setOtHours] = useState(record?.ot_hours ?? "");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setPresentDays(record?.present_days ?? "");
-    setOtHours(record?.ot_hours ?? "");
-  }, [record?.present_days, record?.ot_hours]);
-
-  const save = async () => {
-    setSaving(true);
-    await onSaveAttendance(employee.id, Number(presentDays) || 0, Number(otHours) || 0);
-    setSaving(false);
-  };
-
-  return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5">
-      <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
-            {employee.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-slate-800">{employee.name}</p>
-            <p className="text-xs text-slate-400">{inr(employee.daily_wage)}/day · {inr(employee.ot_rate)}/hr OT</p>
-          </div>
-        </div>
-        {canAddAdvances && (
-          <button onClick={onOpenAdvance} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1">
-            <Icon name="plus" size={13} /> Advance
-          </button>
-        )}
-      </div>
-
-      {canMarkAttendance ? (
-        <div className="flex items-end gap-3 flex-wrap">
-          <label className="block">
-            <span className="block text-[11px] font-medium text-slate-500 mb-1">Present days</span>
-            <input
-              type="number" min="0" max="31" value={presentDays}
-              onChange={(e) => setPresentDays(e.target.value)}
-              className="w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-            />
-          </label>
-          <label className="block">
-            <span className="block text-[11px] font-medium text-slate-500 mb-1">OT hours</span>
-            <input
-              type="number" min="0" value={otHours}
-              onChange={(e) => setOtHours(e.target.value)}
-              className="w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-            />
-          </label>
-          <button
-            onClick={save}
-            disabled={saving}
-            className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3.5 py-2 transition-colors disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
-      ) : (
-        <p className="text-xs text-slate-400">You don't have permission to mark attendance.</p>
-      )}
-    </div>
-  );
-}
-
-function AdvanceModal({ employee, onClose, onSubmit }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const submit = async () => {
-    if (!amount || Number(amount) <= 0) return setError("Enter a valid amount.");
-    setSaving(true);
-    await onSubmit(date, Number(amount), note.trim());
-    setSaving(false);
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl shadow-xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold text-slate-800">Advance — {employee.name}</h3>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400"><Icon name="x" size={18} /></button>
-        </div>
-        <label className="block mb-3">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">Date</span>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-        </label>
-        <label className="block mb-3">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">Amount (₹)</span>
-          <input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-        </label>
-        <label className="block mb-3">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">Note</span>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Medical expense" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-        </label>
-        {error && <p className="text-xs text-rose-600 mb-3">{error}</p>}
-        <div className="flex justify-end gap-2 mt-2">
-          <button onClick={onClose} className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm text-slate-700">Cancel</button>
-          <button onClick={submit} disabled={saving} className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-50">
-            {saving ? "Saving…" : "Add Advance"}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

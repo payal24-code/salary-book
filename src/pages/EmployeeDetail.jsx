@@ -1,13 +1,16 @@
 import { useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Badge, Row, FilterChip, StatCard, Modal, ConfirmDialog, ListTable } from "../components/UI";
-import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm } from "../components/Forms";
+import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
+import AttendanceGrid from "../components/AttendanceGrid";
 import { inr, fmtDate } from "../lib/utils";
 
 export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const {
-    employees, companies, grossFor, advances, payments, advancesForMonth, paymentsForMonth,
+    employees, companies, grossFor, deductionFor, outstandingFor, advances, payments,
+    advancesForMonth, paymentsForMonth, attendanceDays, holidays, monthLockFor,
     upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment, deleteEmployee, updateEmployee,
+    saveAttendanceDay, deleteAttendanceDay, setDeduction, submitCorrectionRequest,
     months, currentMonth,
   } = ctx;
 
@@ -20,6 +23,9 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [editModal, setEditModal] = useState(false);
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
+  const [dedModal, setDedModal] = useState(false);
+  const [correctionFor, setCorrectionFor] = useState(null);
+  const [confirmDeleteDay, setConfirmDeleteDay] = useState(null);
 
   if (!employee) {
     return (
@@ -36,7 +42,10 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const monthPayments = paymentsForMonth(employee.id, month);
   const advTotal = monthAdvances.reduce((s, a) => s + a.amount, 0);
   const payTotal = monthPayments.reduce((s, p) => s + p.amount, 0);
-  const outstanding = gross - advTotal - payTotal;
+  const deduction = deductionFor(employee.id, month);
+  const outstanding = outstandingFor(employee.id, month);
+  const lock = monthLockFor(employee.companyId, month);
+  const employeeDays = attendanceDays.filter((d) => d.employeeId === employee.id && d.day.startsWith(month));
 
   const empAdvancesAll = advances.filter((a) => a.employeeId === employee.id).sort((a, b) => (a.date < b.date ? 1 : -1));
   const empPaymentsAll = payments.filter((p) => p.employeeId === employee.id).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -54,7 +63,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           </div>
           <div>
             <h1 className="text-lg font-bold text-slate-800">{employee.name}</h1>
-            <p className="text-sm text-slate-400">{company?.name}</p>
+            <p className="text-sm text-slate-400">{[employee.code, company?.name].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
@@ -66,14 +75,14 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       </div>
 
       <div className="flex items-center gap-1 border-b border-slate-100 overflow-x-auto">
-        {[{ key: "overview", label: "Overview" }, { key: "monthly", label: "Monthly Salary" }, { key: "advances", label: "Advances" }, { key: "payments", label: "Payments" }, { key: "history", label: "Monthly History" }].map((t) => (
+        {[{ key: "overview", label: "Overview" }, { key: "daily", label: "Daily Attendance" }, { key: "monthly", label: "Monthly Salary" }, { key: "advances", label: "Advances" }, { key: "payments", label: "Payments" }, { key: "history", label: "Monthly History" }].map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors ${tab === t.key ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-400 hover:text-slate-600"}`}>
             {t.label}
           </button>
         ))}
       </div>
 
-      {(tab === "overview" || tab === "monthly" || tab === "advances" || tab === "payments") && (
+      {(tab === "overview" || tab === "daily" || tab === "monthly" || tab === "advances" || tab === "payments") && (
         <div className="flex items-center gap-2 flex-wrap">
           <Icon name="calendar" size={15} className="text-slate-400" />
           <span className="text-xs text-slate-400 mr-1">Viewing:</span>
@@ -98,6 +107,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                 <Row label={`Basic Salary (${presentDays} days × ${inr(employee.dailyWage)})`} value={inr(basic)} />
                 <Row label={`Overtime (${otHours} hrs × ${inr(employee.otRate)})`} value={inr(ot)} />
                 <div className="border-t border-slate-100 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold /></div>
+                <Row label="Deductions" value={"- " + inr(deduction)} tone="amber" />
                 <Row label="Total Advances" value={"- " + inr(advTotal)} tone="amber" />
                 <Row label="Total Payments" value={"- " + inr(payTotal)} tone="green" />
                 <div className="border-t border-slate-100 pt-2.5"><Row label="Outstanding Salary" value={inr(outstanding)} bold tone={outstanding > 0 ? "rose" : "green"} /></div>
@@ -117,15 +127,45 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         </div>
       )}
 
+      {tab === "daily" && (
+        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-700">Day-by-day attendance — {months.find((m) => m.key === month)?.label}</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Monthly totals are calculated from these entries.</p>
+            </div>
+            {lock && <Badge tone="rose">Locked {lock.month}</Badge>}
+          </div>
+          <AttendanceGrid
+            employee={employee}
+            companyId={employee.companyId}
+            month={month}
+            days={employeeDays}
+            holidays={holidays}
+            locked={!!lock}
+            canEdit={!lock}
+            onSave={(date, values) => saveAttendanceDay(employee.id, date, values)}
+            onDelete={(day) => setConfirmDeleteDay(day)}
+            onRequestCorrection={(day) => setCorrectionFor({ day, entityType: "attendance" })}
+          />
+          {lock && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">This month is locked. Unlock it from Calendar &amp; Month Locks to change attendance.</p>}
+        </div>
+      )}
+
       {tab === "monthly" && (
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-700">{months.find((m) => m.key === month)?.label} Attendance & Overtime</h3>
-            <Button onClick={() => setMonthModal(true)}><Icon name="edit" size={14} /> Update Record</Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setDedModal(true)} disabled={!!lock}><Icon name="wallet" size={14} /> Deduction: {inr(deduction)}</Button>
+              <Button onClick={() => setMonthModal(true)} disabled={!!lock || employeeDays.length > 0}><Icon name="edit" size={14} /> Update Record</Button>
+            </div>
           </div>
-          <div className="grid sm:grid-cols-2 gap-4">
+          {employeeDays.length > 0 && <p className="text-xs text-indigo-600 bg-indigo-50 rounded-lg px-3 py-2">This month has day-level records. Totals come from Daily Attendance — edit individual days there instead.</p>}
+          <div className="grid sm:grid-cols-3 gap-4">
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Present Days</p><p className="text-2xl font-bold text-slate-800">{presentDays}</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Overtime Hours</p><p className="text-2xl font-bold text-slate-800">{otHours}</p></div>
+            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Deductions</p><p className="text-2xl font-bold text-amber-600">{inr(deduction)}</p></div>
           </div>
           <div className="rounded-xl border border-slate-100 p-4 space-y-2.5 text-sm">
             <Row label="Basic Salary = Present Days × Daily Wage" value={`${presentDays} × ${inr(employee.dailyWage)} = ${inr(basic)}`} />
@@ -142,9 +182,12 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <h3 className="text-sm font-semibold text-slate-700">Advance History — {months.find((m) => m.key === month)?.label}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Total this month: <span className="font-semibold text-amber-600">{inr(advTotal)}</span></p>
             </div>
-            <Button onClick={() => setAdvModal(true)}><Icon name="plus" size={14} /> Add Advance</Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
+              <Button onClick={() => setAdvModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Advance</Button>
+            </div>
           </div>
-          <ListTable rows={monthAdvances} empty="No advances recorded for this month." onDelete={(id) => setConfirmDeleteItem({ type: "advance", id })} fmtDate={fmtDate} inr={inr} />
+          <ListTable rows={monthAdvances} empty="No advances recorded for this month." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "advance", id })} fmtDate={fmtDate} inr={inr} />
         </div>
       )}
 
@@ -155,9 +198,12 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <h3 className="text-sm font-semibold text-slate-700">Payment History — {months.find((m) => m.key === month)?.label}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Total paid this month: <span className="font-semibold text-emerald-600">{inr(payTotal)}</span></p>
             </div>
-            <Button onClick={() => setPayModal(true)}><Icon name="plus" size={14} /> Add Payment</Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "payment", entries: monthPayments })}><Icon name="flag" size={14} /> Request correction</Button>
+              <Button onClick={() => setPayModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Payment</Button>
+            </div>
           </div>
-          <ListTable rows={monthPayments} empty="No payments recorded for this month." onDelete={(id) => setConfirmDeleteItem({ type: "payment", id })} fmtDate={fmtDate} inr={inr} />
+          <ListTable rows={monthPayments} empty="No payments recorded for this month." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "payment", id })} fmtDate={fmtDate} inr={inr} />
         </div>
       )}
 
@@ -171,6 +217,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                   <th className="px-5 py-3 font-medium">Present Days</th>
                   <th className="px-5 py-3 font-medium">OT Hours</th>
                   <th className="px-5 py-3 font-medium">Gross Salary</th>
+                  <th className="px-5 py-3 font-medium">Deduction</th>
                   <th className="px-5 py-3 font-medium">Advances</th>
                   <th className="px-5 py-3 font-medium">Payments</th>
                   <th className="px-5 py-3 font-medium">Outstanding</th>
@@ -181,13 +228,14 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                   const g = grossFor(employee.id, m.key);
                   const a = advancesForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
                   const p = paymentsForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
-                  const o = g.gross - a - p;
+                  const o = outstandingFor(employee.id, m.key);
                   return (
                     <tr key={m.key} className="border-b border-slate-50 last:border-0">
                       <td className="px-5 py-3.5 font-medium text-slate-700">{m.label}</td>
                       <td className="px-5 py-3.5 text-slate-500">{g.presentDays}</td>
                       <td className="px-5 py-3.5 text-slate-500">{g.otHours}</td>
                       <td className="px-5 py-3.5 text-slate-600">{inr(g.gross)}</td>
+                      <td className="px-5 py-3.5 text-amber-600">{inr(g.deduction)}</td>
                       <td className="px-5 py-3.5 text-amber-600">{inr(a)}</td>
                       <td className="px-5 py-3.5 text-emerald-600">{inr(p)}</td>
                       <td className="px-5 py-3.5"><Badge tone={o > 0 ? "rose" : "green"}>{inr(o)}</Badge></td>
@@ -213,7 +261,28 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       <Modal open={editModal} onClose={() => setEditModal(false)} title="Edit Employee">
         <EmployeeForm initial={employee} companies={companies} onClose={() => setEditModal(false)} onSubmit={(data) => updateEmployee(employee.id, data)} />
       </Modal>
+      <Modal open={dedModal} onClose={() => setDedModal(false)} title={`Deduction — ${months.find((m) => m.key === month)?.label}`}>
+        {dedModal && <DeductionForm initial={deduction} onClose={() => setDedModal(false)} onSubmit={(data) => setDeduction(employee.id, month, data.deduction)} />}
+      </Modal>
+      {correctionFor && (
+        <Modal open onClose={() => setCorrectionFor(null)} title="Request a Correction">
+          <CorrectionRequestForm
+            initial={{
+              employeeId: employee.id, month,
+              day: correctionFor.day, date: correctionFor.day,
+              entityType: correctionFor.entityType,
+              status: employeeDays.find((d) => d.day === correctionFor.day)?.status || "present",
+              otHours: employeeDays.find((d) => d.day === correctionFor.day)?.otHours || 0,
+              note: employeeDays.find((d) => d.day === correctionFor.day)?.note || "",
+            }}
+            entries={correctionFor.entries || []}
+            onClose={() => setCorrectionFor(null)}
+            onSubmit={(data) => submitCorrectionRequest(data)}
+          />
+        </Modal>
+      )}
 
+      <ConfirmDialog open={!!confirmDeleteDay} title="Remove attendance entry?" message="The day will become unmarked again." onCancel={() => setConfirmDeleteDay(null)} onConfirm={() => { deleteAttendanceDay(confirmDeleteDay.id); setConfirmDeleteDay(null); }} />
       <ConfirmDialog open={confirmDeleteEmp} title="Delete employee?" message={`This will permanently remove "${employee.name}" and all related records.`} onCancel={() => setConfirmDeleteEmp(false)} onConfirm={() => { setConfirmDeleteEmp(false); deleteEmployee(employee.id); back(); }} />
       <ConfirmDialog
         open={!!confirmDeleteItem}

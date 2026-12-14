@@ -5,11 +5,14 @@ export function CompanyForm({ initial, onSubmit, onClose }) {
   const [name, setName] = useState(initial?.name || "");
   const [location, setLocation] = useState(initial?.location || "");
   const [type, setType] = useState(initial?.type || "");
+  const [codePrefix, setCodePrefix] = useState(initial?.codePrefix || "");
   const [error, setError] = useState("");
 
   const handleSubmit = () => {
     if (!name.trim()) return setError("Company name is required.");
-    onSubmit({ name: name.trim(), location: location.trim(), type: type.trim() });
+    const clean = codePrefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    if (clean && clean.length < 2) return setError("Employee ID prefix needs at least 2 letters or numbers.");
+    onSubmit({ name: name.trim(), location: location.trim(), type: type.trim(), codePrefix: clean, oldCodePrefix: initial?.codePrefix || "" });
     onClose();
   };
 
@@ -18,6 +21,8 @@ export function CompanyForm({ initial, onSubmit, onClose }) {
       <Field label="Company Name"><TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Shree Balaji Dairy" /></Field>
       <Field label="Location"><TextInput value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Akluj, Maharashtra" /></Field>
       <Field label="Business Type"><TextInput value={type} onChange={(e) => setType(e.target.value)} placeholder="e.g. Dairy & Distribution" /></Field>
+      <Field label="Employee ID prefix"><TextInput value={codePrefix} onChange={(e) => setCodePrefix(e.target.value.toUpperCase())} placeholder="e.g. SBDI" maxLength={8} /></Field>
+      <p className="text-xs text-slate-400 -mt-3 mb-4">Optional. Employee IDs use PREFIX-001. Leave blank to derive it from the company name.</p>
       {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -126,6 +131,160 @@ export function PaymentForm({ defaultDate, onSubmit, onClose }) {
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Add Payment</Button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- Phase 2 forms ---------------------------- */
+
+export function HolidayForm({ initial, onSubmit, onClose }) {
+  const [date, setDate] = useState(initial?.date || new Date().toISOString().slice(0, 10));
+  const [label, setLabel] = useState(initial?.label || "");
+  const [error, setError] = useState("");
+  const handleSubmit = () => {
+    if (!date) return setError("Choose a holiday date.");
+    onSubmit({ date, label: label.trim() || "Holiday" });
+    onClose();
+  };
+  return (
+    <div>
+      <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Label"><TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Diwali" /></Field>
+      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      <div className="flex justify-end gap-2 mt-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSubmit}>Add Holiday</Button>
+      </div>
+    </div>
+  );
+}
+
+export function DeductionForm({ initial, onSubmit, onClose }) {
+  const [amount, setAmount] = useState(initial ?? "");
+  const [error, setError] = useState("");
+  const handleSubmit = () => {
+    if (Number(amount) < 0) return setError("Deduction cannot be negative.");
+    onSubmit({ deduction: Number(amount) || 0 });
+    onClose();
+  };
+  return (
+    <div>
+      <Field label="Deduction for this month (₹)">
+        <TextInput type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+      </Field>
+      <p className="text-xs text-slate-400 -mt-2 mb-3">Deductions are subtracted after gross salary, before advances and payments.</p>
+      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      <div className="flex justify-end gap-2 mt-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSubmit}>Save Deduction</Button>
+      </div>
+    </div>
+  );
+}
+
+export function CompanyPrefixForm({ initial, onSubmit, onClose }) {
+  const [prefix, setPrefix] = useState(initial || "");
+  const [error, setError] = useState("");
+  const handleSubmit = () => {
+    const clean = prefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean && clean.length < 2) return setError("Use at least 2 letters or numbers.");
+    onSubmit({ prefix: clean });
+    onClose();
+  };
+  return (
+    <div>
+      <Field label="Employee ID prefix">
+        <TextInput value={prefix} onChange={(e) => setPrefix(e.target.value.toUpperCase())} placeholder="e.g. SBDI" maxLength={8} />
+      </Field>
+      <p className="text-xs text-slate-400 -mt-2 mb-3">Employee IDs become PREFIX-001, PREFIX-002, etc. Changing this renumbers every employee in this company.</p>
+      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      <div className="flex justify-end gap-2 mt-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSubmit}>Save Prefix</Button>
+      </div>
+    </div>
+  );
+}
+
+export function CorrectionRequestForm({ initial, entries = [], onSubmit, onClose }) {
+  const [entityType, setEntityType] = useState(initial?.entityType || "attendance");
+  const [date, setDate] = useState(initial?.day || initial?.date || new Date().toISOString().slice(0, 10));
+  const [entryId, setEntryId] = useState(initial?.entityId || entries[0]?.id || "");
+  const [status, setStatus] = useState(initial?.status || "present");
+  const [otHours, setOtHours] = useState(initial?.otHours ?? "");
+  const [amount, setAmount] = useState(initial?.amount ?? "");
+  const [note, setNote] = useState(initial?.note || "");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+
+  const isAttendance = entityType === "attendance";
+
+  const handleSubmit = () => {
+    if (!reason.trim()) return setError("Explain why this correction is needed.");
+    if (!isAttendance && !entryId) return setError("Select the entry to correct.");
+    if (!isAttendance && (!amount || Number(amount) <= 0)) return setError("Enter a valid corrected amount.");
+
+    const requestedValue = isAttendance
+      ? { day: date, status, otHours: Number(otHours) || 0, note: note.trim() }
+      : { date, amount: Number(amount), note: note.trim() };
+
+    onSubmit({
+      employeeId: initial.employeeId,
+      month: initial.month,
+      day: isAttendance ? date : null,
+      entityType,
+      entityId: isAttendance ? null : entryId,
+      requestedValue,
+      reason: reason.trim(),
+    });
+    onClose();
+  };
+
+  return (
+    <div>
+      <Field label="What needs correcting?">
+        <select value={entityType} onChange={(e) => setEntityType(e.target.value)} className={inputCls}>
+          <option value="attendance">Attendance day</option>
+          <option value="advance">Advance</option>
+          <option value="payment">Payment</option>
+        </select>
+      </Field>
+      {isAttendance ? (
+        <>
+          <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Correct status">
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
+                <option value="present">Present</option>
+                <option value="absent">Absent</option>
+              </select>
+            </Field>
+            <Field label="Correct OT hours"><TextInput type="number" min="0" value={otHours} onChange={(e) => setOtHours(e.target.value)} placeholder="0" /></Field>
+          </div>
+        </>
+      ) : (
+        <>
+          <Field label="Entry">
+            <select value={entryId} onChange={(e) => setEntryId(e.target.value)} className={inputCls}>
+              <option value="">Select an entry…</option>
+              {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.date} · ₹{entry.amount} · {entry.note}</option>)}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Correct date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Correct amount (₹)"><TextInput type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" /></Field>
+          </div>
+        </>
+      )}
+      <Field label="Correct note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></Field>
+      <Field label="Why? (sent to the owner)">
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="e.g. Worker was present, I entered the wrong date" className={inputCls} />
+      </Field>
+      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      <div className="flex justify-end gap-2 mt-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSubmit}>Send Request</Button>
       </div>
     </div>
   );

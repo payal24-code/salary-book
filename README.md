@@ -1,5 +1,62 @@
 # Salary Calci — SaaS edition
 
+## Deploying this update (Phase 2 — daily attendance, calendar, locks & audit)
+
+This update adds the features deferred in Phase 1:
+
+- **Daily attendance records** for every employee/day, replacing the single
+  present-days input with a day-by-day grid. Monthly totals are now calculated
+  from those day records (older months that only have a monthly summary keep
+  working unchanged).
+- **7-day auto-absent flag (warning only):** after 7 consecutive eligible days
+  with no entry, the UI shows a warning. It never writes absent days by itself.
+  Holidays break the run and are skipped.
+- **Holiday calendar:** the owner adds dated company holidays; holidays are
+  never counted as present and never trigger the 7-day flag.
+- **Deductions:** a per-employee/per-month deduction amount, subtracted after
+  gross salary and before advances/payments in every total, report and export.
+- **Correction requests:** operators request a fix to a day/advance/payment
+  they can no longer edit; the owner approves (change is applied automatically)
+  or rejects with a note.
+- **Month lock:** the owner locks a company/month; all attendance, advance and
+  payment writes for that month are blocked for owners and operators alike
+  until it is unlocked. Enforced by database triggers, not just the UI.
+- **Activity log:** every meaningful create/update/delete is recorded with the
+  actor, time and details. Owners see their account's log; operators see only
+  their own actions.
+- **Company-based employee IDs:** the owner sets a short prefix per company
+  (e.g. `SBDI`) and employees get `SBDI-001`, `SBDI-002`, etc. Changing the
+  prefix renumbers that company's employees. Existing employees were backfilled
+  when the migration ran.
+
+### Deployment steps
+
+1. Supabase dashboard → **SQL Editor → New query**.
+2. Paste the full contents of `supabase/phase2-migration.sql` and run it.
+   It assumes `schema.sql`, `admin-migration.sql` and `operator-migration.sql`
+   have already been applied. It is additive — no existing data is deleted.
+3. Push this folder to your GitHub repo; Vercel auto-deploys. No new
+   environment variables are needed.
+4. No new Edge Function is needed — the operator invite function is unchanged.
+
+### Testing checklist
+
+1. As owner, open a company and set a code prefix; confirm employees show
+   `PREFIX-001`-style IDs and that changing the prefix renumbers them.
+2. Open an employee → **Daily Attendance**; mark a few days and confirm the
+   monthly totals, Overview and Reports all update.
+3. Add a company holiday in **Calendar & Locks**; confirm it shows as `H` in
+   the grid and is skipped by the 7-day warning.
+4. Leave 7 eligible days unmarked and confirm the warning appears but no
+   absent rows were written.
+5. Lock a month in **Calendar & Locks**; confirm both owner and operator edits
+   fail, then unlock and confirm they work again.
+6. As an operator, mark a day and request a correction for an older entry;
+   as owner, approve it in **Corrections** and confirm the change is applied.
+7. Check **Activity** for entries covering the changes above.
+
+---
+
 ## Deploying this update (Operator role — Phase 1)
 
 This adds a second, restricted login type ("Operator") that an owner can
@@ -7,12 +64,11 @@ invite for any one of their companies. An operator can only mark attendance
 and record advances for that single company's employees — nothing else,
 enforced by the database itself, not just hidden in the interface.
 
-**What this phase does NOT include yet** (planned for later phases, on top
-of this foundation): daily per-day attendance records, the 7-day
-auto-absent rule, holiday/weekly-off calendar, deductions column,
-correction-request workflow, month-lock, activity log, and company-based
-employee IDs. This phase only builds the role/permission/security
-foundation those features will sit on.
+**What Phase 1 did NOT include** (all of it is now added by Phase 2 above):
+daily per-day attendance records, the 7-day auto-absent rule, holiday calendar
+(no weekly offs), deductions column, correction-request workflow, month-lock,
+activity log, and company-based employee IDs. Phase 1 only built the
+role/permission/security foundation those features sit on.
 
 ### 1. Run the new SQL migration
 1. Supabase dashboard → **SQL Editor → New query**

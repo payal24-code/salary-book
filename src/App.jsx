@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from "react";
 import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { useSalaryData } from "./lib/dataStore";
 import { getRecentMonths, currentMonthKey } from "./lib/utils";
-import { supabase } from "./lib/supabaseClient";
 import Icon from "./components/Icon";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
@@ -13,14 +12,20 @@ import EmployeeDetailPage from "./pages/EmployeeDetail";
 import ReportsPage from "./pages/Reports";
 import AdminPage from "./pages/Admin";
 import TeamPage from "./pages/Team";
+import CalendarPage from "./pages/Calendar";
+import CorrectionsPage from "./pages/Corrections";
+import ActivityPage from "./pages/Activity";
 import OperatorDashboard from "./pages/OperatorDashboard";
 
 const NAV = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "companies", label: "Companies", icon: "building" },
   { key: "employees", label: "Employees", icon: "users" },
+  { key: "calendar", label: "Calendar & Locks", icon: "calendar" },
+  { key: "corrections", label: "Corrections", icon: "flag" },
   { key: "team", label: "Team", icon: "team" },
   { key: "reports", label: "Reports", icon: "reports" },
+  { key: "activity", label: "Activity", icon: "history" },
 ];
 
 function AppShell() {
@@ -44,14 +49,27 @@ function AppShell() {
   const goEmployee = (id) => { setSelectedEmployeeId(id); setPage("employeeDetail"); setSidebarOpen(false); };
   const navigate = (key) => { setPage(key); setSidebarOpen(false); if (key !== "employeeDetail") setSelectedEmployeeId(null); };
 
+  // Daily attendance rows are authoritative once they exist for a month;
+  // older months that only have a monthly summary keep working unchanged.
   const grossFor = useCallback((employeeId, month) => {
     const rec = data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month);
     const emp = data.employees.find((e) => e.id === employeeId);
-    if (!rec || !emp) return { presentDays: 0, otHours: 0, basic: 0, ot: 0, gross: 0 };
-    const basic = rec.presentDays * emp.dailyWage;
-    const ot = rec.otHours * emp.otRate;
-    return { presentDays: rec.presentDays, otHours: rec.otHours, basic, ot, gross: basic + ot };
-  }, [data.monthlyRecords, data.employees]);
+    if (!emp) return { presentDays: 0, otHours: 0, basic: 0, ot: 0, gross: 0, deduction: 0 };
+    const daily = data.attendanceDays.filter((d) => d.employeeId === employeeId && d.day.startsWith(month));
+    const presentDays = daily.length
+      ? daily.filter((d) => d.status === "present").length
+      : rec?.presentDays || 0;
+    const otHours = daily.length
+      ? daily.filter((d) => d.status === "present").reduce((s, d) => s + (d.otHours || 0), 0)
+      : rec?.otHours || 0;
+    const basic = presentDays * emp.dailyWage;
+    const ot = otHours * emp.otRate;
+    return { presentDays, otHours, basic, ot, gross: basic + ot, deduction: rec?.deduction || 0 };
+  }, [data.attendanceDays, data.monthlyRecords, data.employees]);
+
+  const deductionFor = useCallback((employeeId, month) => {
+    return data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month)?.deduction || 0;
+  }, [data.monthlyRecords]);
 
   const advancesForMonth = useCallback((employeeId, month) => data.advances.filter((a) => a.employeeId === employeeId && a.date.startsWith(month)), [data.advances]);
   const paymentsForMonth = useCallback((employeeId, month) => data.payments.filter((p) => p.employeeId === employeeId && p.date.startsWith(month)), [data.payments]);
@@ -59,8 +77,10 @@ function AppShell() {
     const { gross } = grossFor(employeeId, month);
     const advTotal = advancesForMonth(employeeId, month).reduce((s, a) => s + a.amount, 0);
     const payTotal = paymentsForMonth(employeeId, month).reduce((s, p) => s + p.amount, 0);
-    return gross - advTotal - payTotal;
-  }, [grossFor, advancesForMonth, paymentsForMonth]);
+    return gross - deductionFor(employeeId, month) - advTotal - payTotal;
+  }, [grossFor, deductionFor, advancesForMonth, paymentsForMonth]);
+
+  const monthLockFor = useCallback((companyId, month) => data.monthLocks.find((l) => l.companyId === companyId && l.month === month) || null, [data.monthLocks]);
 
   const totalOutstanding = useMemo(() => data.employees.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0), [data.employees, outstandingFor, currentMonth]);
   const totalAdvancesAll = useMemo(() => data.advances.reduce((s, a) => s + a.amount, 0), [data.advances]);
@@ -68,13 +88,13 @@ function AppShell() {
   const searchResults = useMemo(() => {
     if (!search.trim()) return [];
     const q = search.toLowerCase();
-    return data.employees.filter((e) => e.name.toLowerCase().includes(q)).slice(0, 8);
+    return data.employees.filter((e) => e.name.toLowerCase().includes(q) || (e.code || "").toLowerCase().includes(q)).slice(0, 8);
   }, [search, data.employees]);
 
   const ctx = {
     ...data, months, currentMonth,
-    grossFor, advancesForMonth, paymentsForMonth, outstandingFor, totalOutstanding, totalAdvancesAll,
-    goEmployee, pushToast,
+    grossFor, deductionFor, advancesForMonth, paymentsForMonth, outstandingFor, totalOutstanding, totalAdvancesAll,
+    monthLockFor, goEmployee, pushToast,
   };
 
   if (data.loading) {
@@ -113,7 +133,7 @@ function AppShell() {
                       <button key={e.id} onClick={() => { goEmployee(e.id); setSearch(""); }} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 text-left">
                         <div>
                           <p className="text-sm font-medium text-slate-700">{e.name}</p>
-                          <p className="text-xs text-slate-400">{co?.name}</p>
+                          <p className="text-xs text-slate-400">{[e.code, co?.name].filter(Boolean).join(" · ")}</p>
                         </div>
                         <Icon name="chevronRight" size={14} className="text-slate-300" />
                       </button>
@@ -135,8 +155,11 @@ function AppShell() {
           {page === "companies" && <CompaniesPage ctx={ctx} />}
           {page === "employees" && <EmployeesPage ctx={ctx} />}
           {page === "employeeDetail" && <EmployeeDetailPage ctx={ctx} employeeId={selectedEmployeeId} back={() => navigate("employees")} />}
+          {page === "calendar" && <CalendarPage ctx={ctx} />}
+          {page === "corrections" && <CorrectionsPage ctx={ctx} />}
           {page === "reports" && <ReportsPage ctx={ctx} />}
           {page === "team" && <TeamPage ctx={ctx} />}
+          {page === "activity" && <ActivityPage ctx={ctx} />}
           {page === "admin" && isAdmin && <AdminPage />}
         </main>
       </div>

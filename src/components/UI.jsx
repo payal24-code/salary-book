@@ -112,7 +112,7 @@ export function ListTable({ rows, empty, onDelete, fmtDate, inr }) {
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold text-slate-700">{inr(r.amount)}</span>
-            <button onClick={() => onDelete(r.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-300 hover:text-rose-600"><Icon name="trash" size={14} /></button>
+            {onDelete && <button onClick={() => onDelete(r.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-300 hover:text-rose-600"><Icon name="trash" size={14} /></button>}
           </div>
         </div>
       ))}

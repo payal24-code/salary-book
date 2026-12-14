@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useAdminOverview } from "../lib/adminData";
 import { inr, currentMonthKey, fmtDate } from "../lib/utils";
 import Icon from "../components/Icon";
@@ -16,21 +16,22 @@ export default function AdminPage() {
     const ot = rec.otHours * emp.otRate;
     return { presentDays: rec.presentDays, otHours: rec.otHours, basic, ot, gross: basic + ot };
   };
+  const deductionFor = (employeeId, month) =>
+    monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month)?.deduction || 0;
+
   const outstandingFor = (employeeId, month) => {
     const { gross } = grossFor(employeeId, month);
     const adv = advances.filter((a) => a.employeeId === employeeId && a.date.startsWith(month)).reduce((s, a) => s + a.amount, 0);
     const pay = payments.filter((p) => p.employeeId === employeeId && p.date.startsWith(month)).reduce((s, p) => s + p.amount, 0);
-    return gross - adv - pay;
+    return gross - deductionFor(employeeId, month) - adv - pay;
   };
 
-  const userStats = useMemo(() => {
-    return profiles.map((p) => {
-      const userCompanies = companies.filter((c) => c.userId === p.id);
-      const userEmployees = employees.filter((e) => e.userId === p.id);
-      const outstanding = userEmployees.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0);
-      return { ...p, companyCount: userCompanies.length, employeeCount: userEmployees.length, outstanding };
-    });
-  }, [profiles, companies, employees, monthlyRecords, advances, payments, currentMonth]);
+  const userStats = profiles.map((p) => {
+    const userCompanies = companies.filter((c) => c.userId === p.id);
+    const userEmployees = employees.filter((e) => e.userId === p.id);
+    const outstanding = userEmployees.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0);
+    return { ...p, companyCount: userCompanies.length, employeeCount: userEmployees.length, outstanding };
+  });
 
   if (loading) {
     return <div className="text-center py-20 text-slate-400 text-sm">Loading all users' data…</div>;
@@ -89,6 +90,7 @@ export default function AdminPage() {
                         <th className="px-5 py-2.5 font-medium">Daily Wage</th>
                         <th className="px-5 py-2.5 font-medium">OT Rate</th>
                         <th className="px-5 py-2.5 font-medium">Gross (this month)</th>
+                        <th className="px-5 py-2.5 font-medium">Deduction</th>
                         <th className="px-5 py-2.5 font-medium">Outstanding</th>
                       </tr>
                     </thead>
@@ -102,6 +104,7 @@ export default function AdminPage() {
                             <td className="px-5 py-3 text-slate-500">{inr(e.dailyWage)}</td>
                             <td className="px-5 py-3 text-slate-500">{inr(e.otRate)}/hr</td>
                             <td className="px-5 py-3 text-slate-600">{inr(gross)}</td>
+                            <td className="px-5 py-3 text-amber-600">{inr(deductionFor(e.id, currentMonth))}</td>
                             <td className="px-5 py-3">
                               <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${out > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{inr(out)}</span>
                             </td>
@@ -109,7 +112,7 @@ export default function AdminPage() {
                         );
                       })}
                       {coEmployees.length === 0 && (
-                        <tr><td colSpan={5} className="text-center py-6 text-slate-400 text-xs">No employees in this company.</td></tr>
+                        <tr><td colSpan={6} className="text-center py-6 text-slate-400 text-xs">No employees in this company.</td></tr>
                       )}
                     </tbody>
                   </table>

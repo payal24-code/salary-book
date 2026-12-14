@@ -28,6 +28,9 @@ export default function Icon({ name, size = 16, className = "" }) {
     case "logout": return <svg {...common}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
     case "shield": return <svg {...common}><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z"/><polyline points="9 12 11 14 15 10"/></svg>;
     case "team": return <svg {...common}><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>;
+    case "history": return <svg {...common}><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 16 14"/></svg>;
+    case "flag": return <svg {...common}><line x1="5" y1="21" x2="5" y2="4"/><path d="M5 5h11l-2 3.5L16 12H5"/></svg>;
+    case "lock": return <svg {...common}><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>;
     default: return null;
   }
 }

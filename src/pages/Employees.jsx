@@ -58,6 +58,7 @@ export default function EmployeesPage({ ctx }) {
                           {e.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
                         </div>
                         <span className="font-medium text-slate-700">{e.name}</span>
+                        {e.code && <span className="text-[11px] text-slate-400">{e.code}</span>}
                       </div>
                     </td>
                     <td className="px-5 py-3.5 text-slate-500">{co?.name}</td>
