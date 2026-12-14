@@ -654,8 +654,10 @@ declare
 begin
   -- Attendance summary rows are auto-recomputed by a trigger; don't spam the
   -- log with those internal writes. Deduction edits are logged below.
+  -- Read the field through JSONB so this also works on databases where the
+  -- deduction_amount column has not been added yet.
   if tg_table_name = 'monthly_records' and tg_op = 'UPDATE'
-     and new.deduction_amount is not distinct from old.deduction_amount then
+     and (to_jsonb(new)->>'deduction_amount') is not distinct from (to_jsonb(old)->>'deduction_amount') then
     return null;
   end if;
 

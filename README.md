@@ -52,6 +52,21 @@ This update adds the features deferred in Phase 1:
    environment variables are needed.
 6. No new Edge Function is needed — the operator invite function is unchanged.
 
+### If you see these errors
+
+- **`date/time field value out of range: "2026-12-32"`** — fixed in the app code;
+  push the latest version and hard-refresh the browser.
+- **`record "new" has no field "deduction_amount"`** — the original Phase 2
+  migration was not fully applied. Re-run `phase2-migration.sql` (it is safe to
+  re-run; it adds the missing column and updates the activity trigger).
+- **`Could not find the table 'public.deductions' in the schema cache`** — after
+  re-running `phase2-migration.sql`, re-run `phase2-fixes-migration.sql`.
+  That file now ends with a schema-cache reload. If the message persists, open
+  **Settings → API** in Supabase and click **Reload schema cache**.
+
+Run them in this order: `schema.sql` → `admin-migration.sql` →
+`operator-migration.sql` → `phase2-migration.sql` → `phase2-fixes-migration.sql`.
+
 ### Testing checklist
 
 1. As owner, add an employee with a custom ID (e.g. `LABOUR-12`) and confirm it

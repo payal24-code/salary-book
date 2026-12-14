@@ -27,6 +27,10 @@ export default function OperatorDashboard() {
   const month = currentMonthKey();
   const locked = locks.some((l) => l.month === month);
   const monthStart = `${month}-01`;
+  // Use the first day of the NEXT month as the exclusive upper bound.
+  // A date like "2026-12-32" is invalid and Supabase rejects it.
+  const [y, m] = month.split("-").map(Number);
+  const nextMonthStart = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,10 +38,10 @@ export default function OperatorDashboard() {
     const [co, emps, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
       supabase.from("companies").select("id, name, location, code_prefix").eq("id", operatorInfo.company_id).single(),
       supabase.from("employees").select("id, employee_code, name, daily_wage, ot_rate").eq("company_id", operatorInfo.company_id).order("employee_code"),
-      supabase.from("attendance_days").select("*").eq("company_id", operatorInfo.company_id).gte("day", monthStart).lt("day", `${month}-32`),
-      supabase.from("holidays").select("*").eq("company_id", operatorInfo.company_id).gte("holiday_date", monthStart).lt("holiday_date", `${month}-32`),
+      supabase.from("attendance_days").select("*").eq("company_id", operatorInfo.company_id).gte("day", monthStart).lt("day", nextMonthStart),
+      supabase.from("holidays").select("*").eq("company_id", operatorInfo.company_id).gte("holiday_date", monthStart).lt("holiday_date", nextMonthStart),
       supabase.from("month_locks").select("*").eq("company_id", operatorInfo.company_id).eq("month", month),
-      supabase.from("advances").select("*").gte("date", monthStart).lt("date", `${month}-32`),
+      supabase.from("advances").select("*").gte("date", monthStart).lt("date", nextMonthStart),
       supabase.from("correction_requests").select("*").eq("company_id", operatorInfo.company_id).eq("month", month).order("created_at", { ascending: false }),
     ]);
 
@@ -51,7 +55,7 @@ export default function OperatorDashboard() {
     setAdvances(advanceRows.data || []);
     setRequests(requestRows.data || []);
     setLoading(false);
-  }, [operatorInfo.company_id, month, monthStart]);
+  }, [operatorInfo.company_id, month, monthStart, nextMonthStart]);
 
   useEffect(() => { load(); }, [load]);
 

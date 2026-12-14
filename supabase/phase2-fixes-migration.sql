@@ -192,3 +192,6 @@ drop trigger if exists deductions_log_activity on deductions;
 create trigger deductions_log_activity
   after insert or update or delete on deductions
   for each row execute function log_activity();
+
+-- Make the REST API notice the new table without waiting for its cache timer.
+notify pgrst, 'reload schema';

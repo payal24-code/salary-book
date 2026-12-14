@@ -68,7 +68,11 @@ export function useSalaryData(userId, pushToast) {
       supabase.from("correction_requests").select("*").order("created_at", { ascending: false }),
       supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(300),
     ]);
-    [c, e, m, ded, a, p, h, d, l, r, act].forEach((res) => { if (res.error) notifyError(res.error); });
+    [c, e, m, a, p, h, d, l, r, act].forEach((res) => { if (res.error) notifyError(res.error); });
+    // The deductions table is added by a follow-up migration. If it has not
+    // been applied (or PostgREST's cache is stale), fall back to the mirrored
+    // monthly-record value instead of interrupting the whole app.
+    if (ded.error) console.warn("deductions unavailable:", ded.error.message);
     setCompanies((c.data || []).map(toCompany));
     setEmployees((e.data || []).map(toEmployee));
     setMonthlyRecords((m.data || []).map(toRecord));
