@@ -35,13 +35,19 @@ export function CompanyForm({ initial, onSubmit, onClose }) {
 export function EmployeeForm({ initial, companies, defaultCompanyId, onSubmit, onClose }) {
   const [name, setName] = useState(initial?.name || "");
   const [companyId, setCompanyId] = useState(initial?.companyId || defaultCompanyId || companies[0]?.id || "");
+  const [code, setCode] = useState(initial?.code || "");
   const [wage, setWage] = useState(initial?.dailyWage ?? "");
   const [ot, setOt] = useState(initial?.otRate ?? "");
   const [error, setError] = useState("");
 
+  const selectedCompany = companies.find((c) => c.id === companyId);
+
   const handleSubmit = () => {
     if (!name.trim() || !companyId) return setError("Employee name and company are required.");
-    onSubmit({ name: name.trim(), companyId, dailyWage: Number(wage) || 0, otRate: Number(ot) || 0 });
+    onSubmit({
+      name: name.trim(), code: code.trim(), companyId,
+      dailyWage: Number(wage) || 0, otRate: Number(ot) || 0,
+    });
     onClose();
   };
 
@@ -53,6 +59,10 @@ export function EmployeeForm({ initial, companies, defaultCompanyId, onSubmit, o
           {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
+      <Field label="Employee ID">
+        <TextInput value={code} onChange={(e) => setCode(e.target.value)} placeholder={selectedCompany?.codePrefix ? `${selectedCompany.codePrefix}-001` : "e.g. SBDI-001"} />
+      </Field>
+      <p className="text-xs text-slate-400 -mt-3 mb-4">Optional. Whatever you type is saved exactly as the employee ID. Leave blank to auto-generate one{selectedCompany?.codePrefix ? ` from ${selectedCompany.codePrefix}-` : " from the company prefix"}.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Daily Wage Rate (₹)"><TextInput type="number" min="0" value={wage} onChange={(e) => setWage(e.target.value)} placeholder="500" /></Field>
         <Field label="OT Rate / hr (₹)"><TextInput type="number" min="0" value={ot} onChange={(e) => setOt(e.target.value)} placeholder="60" /></Field>
@@ -197,7 +207,7 @@ export function CompanyPrefixForm({ initial, onSubmit, onClose }) {
       <Field label="Employee ID prefix">
         <TextInput value={prefix} onChange={(e) => setPrefix(e.target.value.toUpperCase())} placeholder="e.g. SBDI" maxLength={8} />
       </Field>
-      <p className="text-xs text-slate-400 -mt-2 mb-3">Employee IDs become PREFIX-001, PREFIX-002, etc. Changing this renumbers every employee in this company.</p>
+      <p className="text-xs text-slate-400 -mt-2 mb-3">Used only for employees whose ID was left blank, as PREFIX-001, PREFIX-002, etc. Existing/custom IDs are never changed.</p>
       {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>

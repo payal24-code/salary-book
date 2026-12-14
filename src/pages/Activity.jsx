@@ -13,6 +13,7 @@ function summarize(entityType, details) {
   if (entityType === "holidays") return `${details.label || ""} on ${details.holiday_date || ""}`;
   if (entityType === "month_locks") return details.month || "";
   if (entityType === "advances" || entityType === "payments") return `${details.date || ""} · ₹${details.amount || 0}`;
+  if (entityType === "deductions") return `${details.month || ""} · ₹${details.amount || 0}${details.note ? ` · ${details.note}` : ""}`;
   if (entityType === "correction_requests") return `${details.entity_type || ""} · ${details.status || ""}`;
   if (entityType === "operators") return details.email || "";
   return "";

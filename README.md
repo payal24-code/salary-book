@@ -13,8 +13,11 @@ This update adds the features deferred in Phase 1:
   Holidays break the run and are skipped.
 - **Holiday calendar:** the owner adds dated company holidays; holidays are
   never counted as present and never trigger the 7-day flag.
-- **Deductions:** a per-employee/per-month deduction amount, subtracted after
-  gross salary and before advances/payments in every total, report and export.
+- **Deductions:** a real `deductions` table stores one amount per employee per
+  month (plus an optional note), subtracted after gross salary and before
+  advances/payments in every total, report and export.
+  `monthly_records.deduction_amount` is kept as a mirrored total for older
+  queries and is updated automatically by a database trigger.
 - **Correction requests:** operators request a fix to a day/advance/payment
   they can no longer edit; the owner approves (change is applied automatically)
   or rejects with a note.
@@ -24,10 +27,15 @@ This update adds the features deferred in Phase 1:
 - **Activity log:** every meaningful create/update/delete is recorded with the
   actor, time and details. Owners see their account's log; operators see only
   their own actions.
-- **Company-based employee IDs:** the owner sets a short prefix per company
-  (e.g. `SBDI`) and employees get `SBDI-001`, `SBDI-002`, etc. Changing the
-  prefix renumbers that company's employees. Existing employees were backfilled
-  when the migration ran.
+- **Company-based employee IDs:** the owner sets each employee's ID by hand and
+  it is saved exactly as typed (e.g. `LABOUR-12`). A short company prefix
+  (e.g. `SBDI`) is only a fallback: employees whose ID is left blank get
+  `SBDI-001`, `SBDI-002`, etc. Custom or existing IDs are never renumbered,
+  even when the prefix changes.
+- **Operator employee list:** the operator page has a search bar (by name or
+  ID) and a compact employee list. Tapping an employee's name expands that
+  employee's attendance calendar; tapping it again collapses it. Only one
+  calendar is open at a time.
 
 ### Deployment steps
 
@@ -35,14 +43,21 @@ This update adds the features deferred in Phase 1:
 2. Paste the full contents of `supabase/phase2-migration.sql` and run it.
    It assumes `schema.sql`, `admin-migration.sql` and `operator-migration.sql`
    have already been applied. It is additive — no existing data is deleted.
-3. Push this folder to your GitHub repo; Vercel auto-deploys. No new
+3. Open **another new query** and run `supabase/phase2-fixes-migration.sql`.
+   This adds the real `deductions` table (copying over any deduction amounts
+   already entered) and changes the employee-ID trigger so IDs you type are
+   never overwritten or renumbered. Safe to re-run.
+4. Confirm `deductions` now appears in the **Table Editor**.
+5. Push this folder to your GitHub repo; Vercel auto-deploys. No new
    environment variables are needed.
-4. No new Edge Function is needed — the operator invite function is unchanged.
+6. No new Edge Function is needed — the operator invite function is unchanged.
 
 ### Testing checklist
 
-1. As owner, open a company and set a code prefix; confirm employees show
-   `PREFIX-001`-style IDs and that changing the prefix renumbers them.
+1. As owner, add an employee with a custom ID (e.g. `LABOUR-12`) and confirm it
+   is saved exactly as typed. Add another with the ID left blank and confirm a
+   `PREFIX-001`-style ID is generated. Change the company prefix and confirm
+   the custom ID stays unchanged.
 2. Open an employee → **Daily Attendance**; mark a few days and confirm the
    monthly totals, Overview and Reports all update.
 3. Add a company holiday in **Calendar & Locks**; confirm it shows as `H` in
@@ -54,6 +69,11 @@ This update adds the features deferred in Phase 1:
 6. As an operator, mark a day and request a correction for an older entry;
    as owner, approve it in **Corrections** and confirm the change is applied.
 7. Check **Activity** for entries covering the changes above.
+8. Save a deduction for an employee/month and confirm a row appears in
+   Supabase **Table Editor → deductions**, and that totals/reports reflect it.
+9. As an operator, search for an employee by name and by ID; tap a name to
+   open its calendar and tap it again to collapse it. Open a second name and
+   confirm the first calendar closes.
 
 ---
 

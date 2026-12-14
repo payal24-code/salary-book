@@ -49,6 +49,14 @@ function AppShell() {
   const goEmployee = (id) => { setSelectedEmployeeId(id); setPage("employeeDetail"); setSidebarOpen(false); };
   const navigate = (key) => { setPage(key); setSidebarOpen(false); if (key !== "employeeDetail") setSelectedEmployeeId(null); };
 
+  // The real `deductions` table is authoritative. Older data mirrored into
+  // monthly_records.deduction_amount is used as a fallback.
+  const deductionFor = useCallback((employeeId, month) => {
+    return data.deductions.find((d) => d.employeeId === employeeId && d.month === month)?.amount
+      ?? data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month)?.deduction
+      ?? 0;
+  }, [data.deductions, data.monthlyRecords]);
+
   // Daily attendance rows are authoritative once they exist for a month;
   // older months that only have a monthly summary keep working unchanged.
   const grossFor = useCallback((employeeId, month) => {
@@ -64,12 +72,8 @@ function AppShell() {
       : rec?.otHours || 0;
     const basic = presentDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
-    return { presentDays, otHours, basic, ot, gross: basic + ot, deduction: rec?.deduction || 0 };
-  }, [data.attendanceDays, data.monthlyRecords, data.employees]);
-
-  const deductionFor = useCallback((employeeId, month) => {
-    return data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month)?.deduction || 0;
-  }, [data.monthlyRecords]);
+    return { presentDays, otHours, basic, ot, gross: basic + ot, deduction: deductionFor(employeeId, month) };
+  }, [data.attendanceDays, data.monthlyRecords, data.employees, deductionFor]);
 
   const advancesForMonth = useCallback((employeeId, month) => data.advances.filter((a) => a.employeeId === employeeId && a.date.startsWith(month)), [data.advances]);
   const paymentsForMonth = useCallback((employeeId, month) => data.payments.filter((p) => p.employeeId === employeeId && p.date.startsWith(month)), [data.payments]);

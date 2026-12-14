@@ -21,6 +21,8 @@ export default function OperatorDashboard() {
   const [toast, setToast] = useState("");
   const [advanceFor, setAdvanceFor] = useState(null);
   const [correctionFor, setCorrectionFor] = useState(null);
+  const [search, setSearch] = useState("");
+  const [expandedId, setExpandedId] = useState(null);
 
   const month = currentMonthKey();
   const locked = locks.some((l) => l.month === month);
@@ -125,6 +127,11 @@ export default function OperatorDashboard() {
     );
   }
 
+  const q = search.trim().toLowerCase();
+  const filteredEmployees = employees.filter((e) =>
+    !q || e.name?.toLowerCase().includes(q) || (e.employee_code || "").toLowerCase().includes(q)
+  );
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="sticky top-0 z-30 bg-white border-b border-slate-100">
@@ -150,58 +157,96 @@ export default function OperatorDashboard() {
             <Icon name="lock" size={15} /> {month} is locked by the owner. You can view records but cannot make changes.
           </div>
         )}
+
+        {!loading && employees.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-100">
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="search" size={15} /></span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search employees by name or ID…"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
+                />
+              </div>
+              <p className="text-[11px] text-slate-400 mt-2">
+                {filteredEmployees.length} of {employees.length} employees · tap a name to open or close its calendar
+              </p>
+            </div>
+            <div className="divide-y divide-slate-50">
+              {filteredEmployees.map((e) => {
+                const expanded = expandedId === e.id;
+                const employeeDays = days.filter((d) => d.employee_id === e.id);
+                const employeeAdvances = advances.filter((a) => a.employee_id === e.id);
+                return (
+                  <div key={e.id}>
+                    <button
+                      onClick={() => setExpandedId(expanded ? null : e.id)}
+                      aria-expanded={expanded}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
+                          {(e.name || "?").split(" ").map((n) => n[0]).slice(0, 2).join("")}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-800 truncate">{e.name}</p>
+                          <p className="text-xs text-slate-400 truncate">
+                            {[e.employee_code, `${inr(e.daily_wage)}/day`, `${inr(e.ot_rate)}/hr OT`].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                      </div>
+                      <Icon name="chevronRight" size={16} className={`shrink-0 text-slate-400 transition-transform ${expanded ? "rotate-90" : ""}`} />
+                    </button>
+
+                    {expanded && (
+                      <div className="px-4 pb-4 space-y-4 bg-slate-50/60">
+                        <div className="flex justify-end gap-3 pt-1">
+                          {operatorInfo.can_add_advances && (
+                            <button disabled={locked} onClick={() => setAdvanceFor(e)} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1 disabled:text-slate-300">
+                              <Icon name="plus" size={13} /> Advance
+                            </button>
+                          )}
+                          <button onClick={() => setCorrectionFor({ employee: e, entityType: "attendance", entries: employeeAdvances })} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1">
+                            <Icon name="flag" size={13} /> Request fix
+                          </button>
+                        </div>
+
+                        {operatorInfo.can_mark_attendance ? (
+                          <AttendanceGrid
+                            employee={{ id: e.id }}
+                            companyId={operatorInfo.company_id}
+                            month={month}
+                            days={employeeDays.map((d) => ({
+                              id: d.id, employeeId: d.employee_id, day: d.day,
+                              status: d.status, otHours: Number(d.ot_hours), note: d.note || "",
+                            }))}
+                            holidays={holidays}
+                            locked={locked}
+                            canEdit={!locked}
+                            onSave={(day, values) => saveAttendance(e.id, day, values)}
+                            onRequestCorrection={(day) => setCorrectionFor({ employee: e, day, entityType: "attendance", entries: employeeAdvances })}
+                          />
+                        ) : (
+                          <p className="text-xs text-slate-400">You don't have permission to mark attendance.</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {filteredEmployees.length === 0 && (
+                <p className="text-center text-sm text-slate-400 py-8">No employees match “{search}”.</p>
+              )}
+            </div>
+          </div>
+        )}
+
         {!loading && employees.length === 0 && (
           <p className="text-center text-sm text-slate-400 py-10">No employees have been added to this company yet.</p>
         )}
-
-        {employees.map((e) => {
-          const employeeDays = days.filter((d) => d.employee_id === e.id);
-          const employeeAdvances = advances.filter((a) => a.employee_id === e.id);
-          return (
-            <div key={e.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
-                    {e.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{e.name}</p>
-                    <p className="text-xs text-slate-400">{[e.employee_code, `${inr(e.daily_wage)}/day`, `${inr(e.ot_rate)}/hr OT`].filter(Boolean).join(" · ")}</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  {operatorInfo.can_add_advances && (
-                    <button disabled={locked} onClick={() => setAdvanceFor(e)} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1 disabled:text-slate-300">
-                      <Icon name="plus" size={13} /> Advance
-                    </button>
-                  )}
-                  <button onClick={() => setCorrectionFor({ employee: e, entityType: "attendance", entries: employeeAdvances })} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1">
-                    <Icon name="flag" size={13} /> Request fix
-                  </button>
-                </div>
-              </div>
-
-              {operatorInfo.can_mark_attendance ? (
-                <AttendanceGrid
-                  employee={{ id: e.id }}
-                  companyId={operatorInfo.company_id}
-                  month={month}
-                  days={employeeDays.map((d) => ({
-                    id: d.id, employeeId: d.employee_id, day: d.day,
-                    status: d.status, otHours: Number(d.ot_hours), note: d.note || "",
-                  }))}
-                  holidays={holidays}
-                  locked={locked}
-                  canEdit={!locked}
-                  onSave={(day, values) => saveAttendance(e.id, day, values)}
-                  onRequestCorrection={(day) => setCorrectionFor({ employee: e, day, entityType: "attendance", entries: employeeAdvances })}
-                />
-              ) : (
-                <p className="text-xs text-slate-400">You don't have permission to mark attendance.</p>
-              )}
-            </div>
-          );
-        })}
 
         {requests.length > 0 && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
