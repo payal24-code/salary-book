@@ -17,6 +17,7 @@ export default function AttendanceGrid({
   const today = todayISO();
   const [otDrafts, setOtDrafts] = useState({});
   const [pickerDay, setPickerDay] = useState(null);
+  const [pickerDraft, setPickerDraft] = useState({ status: "present", otHours: "" });
   const byDay = Object.fromEntries(days.map((d) => [d.day, d]));
   const summary = attendanceSummary(days);
   const flags = showFlag
@@ -34,9 +35,18 @@ export default function AttendanceGrid({
   };
 
   const pickerRec = pickerDay ? byDay[pickerDay] : null;
-  const chooseStatus = (status) => {
+  const openPicker = (date) => {
+    const rec = byDay[date];
+    setPickerDraft({
+      status: rec?.status || "present",
+      otHours: rec?.otHours ?? "",
+    });
+    setPickerDay(date);
+  };
+  const savePicker = () => {
     if (!pickerDay) return;
-    saveDay(pickerDay, { status });
+    const otHours = pickerDraft.status === "present" ? (Number(pickerDraft.otHours) || 0) : 0;
+    saveDay(pickerDay, { status: pickerDraft.status, otHours });
     setPickerDay(null);
   };
   const clearDay = () => {
@@ -86,7 +96,7 @@ export default function AttendanceGrid({
               <button
                 type="button"
                 disabled={!editable || holiday}
-                onClick={() => setPickerDay(date)}
+                onClick={() => openPicker(date)}
                 className="w-full text-left disabled:cursor-default"
                 title={holiday ? "Company holiday" : future ? "Future date" : "Choose present or absent"}
               >
@@ -132,28 +142,45 @@ export default function AttendanceGrid({
       <p className="text-[11px] text-slate-400">Tap a day to choose present or absent. Holidays are skipped by the 7-day flag and never counted as present.</p>
 
       <Modal open={!!pickerDay} onClose={() => setPickerDay(null)} title={pickerDay ? `Mark attendance — ${fmtDate(pickerDay)}` : "Mark attendance"}>
-        <p className="text-xs text-slate-400 mb-4">Choose the status for this day.</p>
-        <div className="grid grid-cols-2 gap-2">
+        <p className="text-xs text-slate-400 mb-4">Choose the status and OT hours for this day.</p>
+        <div className="grid grid-cols-2 gap-2 mb-4">
           <button
             type="button"
-            onClick={() => chooseStatus("present")}
-            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerRec?.status === "present" ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            onClick={() => setPickerDraft((d) => ({ ...d, status: "present" }))}
+            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "present" ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             Present
           </button>
           <button
             type="button"
-            onClick={() => chooseStatus("absent")}
-            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerRec?.status === "absent" ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            onClick={() => setPickerDraft((d) => ({ ...d, status: "absent", otHours: "" }))}
+            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "absent" ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             Absent
           </button>
         </div>
+
+        <label className="block mb-1.5">
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">OT hours</span>
+          <input
+            type="number"
+            min="0"
+            step="0.5"
+            disabled={pickerDraft.status !== "present"}
+            value={pickerDraft.status === "present" ? pickerDraft.otHours : ""}
+            onChange={(e) => setPickerDraft((d) => ({ ...d, otHours: e.target.value }))}
+            placeholder="0"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 disabled:bg-slate-50 disabled:text-slate-400"
+          />
+        </label>
+        <p className="text-[11px] text-slate-400 mb-4">OT is saved only when the day is marked Present.</p>
+
         {onDelete && pickerRec && (
-          <button type="button" onClick={clearDay} className="mt-3 w-full text-xs text-rose-600 hover:text-rose-700">Clear this entry</button>
+          <button type="button" onClick={clearDay} className="mb-4 w-full text-xs text-rose-600 hover:text-rose-700">Clear this entry</button>
         )}
-        <div className="flex justify-end mt-5">
+        <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setPickerDay(null)}>Cancel</Button>
+          <Button onClick={savePicker}>Save</Button>
         </div>
       </Modal>
     </div>
