@@ -1,18 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Badge, Modal, ConfirmDialog, FilterChip } from "../components/UI";
 import { HolidayForm } from "../components/Forms";
 import { fmtDate } from "../lib/utils";
+import { formatCycleRange } from "../lib/attendance";
 
 export default function CalendarPage({ ctx }) {
-  const { companies, holidays, monthLocks, addHoliday, deleteHoliday, lockMonth, unlockMonth, months } = ctx;
+  const { companies, holidays, monthLocks, addHoliday, deleteHoliday, lockMonth, unlockMonth, months, activeCycleForCompany, cycleForCompany } = ctx;
   const [companyId, setCompanyId] = useState(companies[0]?.id || "");
   const [addOpen, setAddOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null);
-  const [lockMonthKey, setLockMonthKey] = useState(ctx.currentMonth);
+  const [lockMonthKey, setLockMonthKey] = useState(() => activeCycleForCompany(companies[0]?.id) || ctx.currentMonth);
 
+  useEffect(() => {
+    if (companyId) setLockMonthKey(activeCycleForCompany(companyId));
+  }, [companyId, activeCycleForCompany]);
+
+  const selectedCompany = companies.find((c) => c.id === companyId);
   const companyHolidays = holidays.filter((h) => h.companyId === companyId);
   const companyLocks = monthLocks.filter((l) => l.companyId === companyId);
+  const lockRange = cycleForCompany(companyId, lockMonthKey);
 
   if (companies.length === 0) {
     return <p className="text-sm text-slate-400">Add a company first, then manage its calendar.</p>;
@@ -65,9 +72,18 @@ export default function CalendarPage({ ctx }) {
           <label className="block">
             <span className="block text-[11px] font-medium text-slate-500 mb-1.5">Month</span>
             <select value={lockMonthKey} onChange={(e) => setLockMonthKey(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-              {months.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+              {months.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}{selectedCompany?.customCycle ? ` (${formatCycleRange(selectedCompany, m.key)})` : ""}
+                </option>
+              ))}
             </select>
           </label>
+          <p className="text-[11px] text-slate-400 pb-2">
+            {selectedCompany?.customCycle
+              ? `This company's ${lockMonthKey} cycle runs ${lockRange.start} → ${lockRange.end}.`
+              : "This company uses calendar months."}
+          </p>
           <Button
             variant={companyLocks.some((l) => l.month === lockMonthKey) ? "secondary" : "danger"}
             onClick={() => companyLocks.some((l) => l.month === lockMonthKey)

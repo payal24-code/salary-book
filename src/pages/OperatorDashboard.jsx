@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
-import { inr, currentMonthKey } from "../lib/utils";
+import { currentMonthKey } from "../lib/utils";
+import { cycleDateRange, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { Modal, Badge } from "../components/UI";
 import { AdvanceForm, CorrectionRequestForm } from "../components/Forms";
+
+function addOneDay(date) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
 
 export default function OperatorDashboard() {
   const { operatorInfo, signOut, user } = useAuth();
@@ -24,38 +31,65 @@ export default function OperatorDashboard() {
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState(null);
 
-  const month = currentMonthKey();
-  const locked = locks.some((l) => l.month === month);
-  const monthStart = `${month}-01`;
-  // Use the first day of the NEXT month as the exclusive upper bound.
-  // A date like "2026-12-32" is invalid and Supabase rejects it.
-  const [y, m] = month.split("-").map(Number);
-  const nextMonthStart = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
+  const cycleMonth = company ? cycleKeyForDate(company, todayISO()) : currentMonthKey();
+  const { start, end } = cycleDateRange(company, cycleMonth);
+  const locked = locks.some((l) => l.month === cycleMonth);
+  const today = todayISO();
+  const defaultAdvanceDate = today < start ? start : today > end ? end : today;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [co, emps, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
-      supabase.from("companies").select("id, name, location, code_prefix").eq("id", operatorInfo.company_id).single(),
-      supabase.from("employees").select("id, employee_code, name, daily_wage, ot_rate").eq("company_id", operatorInfo.company_id).order("employee_code"),
-      supabase.from("attendance_days").select("*").eq("company_id", operatorInfo.company_id).gte("day", monthStart).lt("day", nextMonthStart),
-      supabase.from("holidays").select("*").eq("company_id", operatorInfo.company_id).gte("holiday_date", monthStart).lt("holiday_date", nextMonthStart),
+
+    const coRes = await supabase.from("companies")
+      .select("id, name, location, code_prefix, custom_cycle, cycle_start_day, cycle_end_day, cycle_end_offset")
+      .eq("id", operatorInfo.company_id).single();
+    if (coRes.error) {
+      setError(coRes.error.message);
+      setLoading(false);
+      return;
+    }
+    const co = coRes.data;
+    const mappedCompany = {
+      id: co.id,
+      name: co.name,
+      location: co.location || "",
+      codePrefix: co.code_prefix || "",
+      customCycle: !!co.custom_cycle,
+      cycleStartDay: co.cycle_start_day || 1,
+      cycleEndDay: co.cycle_end_day || 1,
+      cycleEndOffset: Number(co.cycle_end_offset || 0),
+    };
+    const month = cycleKeyForDate(mappedCompany, todayISO());
+    const range = cycleDateRange(mappedCompany, month);
+    const upper = addOneDay(range.end);
+
+    // This RPC exposes only identity fields. The operator policy on the base
+    // employees table is removed by the phase 3 migration, so wage/rate
+    // columns cannot be fetched directly either.
+    const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
+      supabase.rpc("get_operator_employees", { p_company_id: operatorInfo.company_id }),
+      supabase.from("attendance_days").select("*").eq("company_id", operatorInfo.company_id).gte("day", range.start).lt("day", upper),
+      supabase.from("holidays").select("*").eq("company_id", operatorInfo.company_id).gte("holiday_date", range.start).lt("holiday_date", upper),
       supabase.from("month_locks").select("*").eq("company_id", operatorInfo.company_id).eq("month", month),
-      supabase.from("advances").select("*").gte("date", monthStart).lt("date", nextMonthStart),
+      supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper),
       supabase.from("correction_requests").select("*").eq("company_id", operatorInfo.company_id).eq("month", month).order("created_at", { ascending: false }),
     ]);
 
-    const err = [co, emps, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
+    const err = [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
     if (err) setError(err.error.message);
-    setCompany(co.data || null);
-    setEmployees(emps.data || []);
+    const safeEmployees = (empRows.data || []).slice().sort((a, b) => String(a.employee_code || "").localeCompare(String(b.employee_code || "")));
+    const employeeIds = new Set(safeEmployees.map((e) => e.id));
+
+    setCompany(mappedCompany);
+    setEmployees(safeEmployees);
     setDays(dayRows.data || []);
     setHolidays((holidayRows.data || []).map((h) => ({ ...h, companyId: h.company_id, date: h.holiday_date })));
     setLocks(lockRows.data || []);
-    setAdvances(advanceRows.data || []);
+    setAdvances((advanceRows.data || []).filter((a) => employeeIds.has(a.employee_id)));
     setRequests(requestRows.data || []);
     setLoading(false);
-  }, [operatorInfo.company_id, month, monthStart, nextMonthStart]);
+  }, [operatorInfo.company_id, operatorInfo.owner_id]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -64,27 +98,27 @@ export default function OperatorDashboard() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const saveAttendance = async (employeeId, day, { status, otHours, note }) => {
+  const saveAttendance = async (employeeId, day, { status, otHours, lateMarks, note }) => {
     if (locked || !operatorInfo.can_mark_attendance) return;
-    const { error } = await supabase.from("attendance_days").upsert({
+    const mark = status === "absent" ? "absent" : "present";
+    const { error: saveError } = await supabase.from("attendance_days").upsert({
       owner_id: operatorInfo.owner_id,
       company_id: operatorInfo.company_id,
       employee_id: employeeId,
       day,
-      status,
-      ot_hours: Number(otHours) || 0,
+      status: mark,
+      ot_hours: mark === "present" ? Number(otHours) || 0 : 0,
+      late_marks: mark === "present" ? Math.max(0, Math.floor(Number(lateMarks) || 0)) : 0,
       note: note || null,
       entered_by: user.id,
-      updated_at: new Date().toISOString(),
     }, { onConflict: "employee_id,day" });
-    if (error) { setError("Could not save attendance: " + error.message); return; }
+    if (saveError) { setError("Could not save attendance: " + saveError.message); return; }
     showToast("Attendance saved");
     load();
   };
 
   const addAdvance = async (employeeId, { date, amount, note }) => {
-    const { error } = await supabase.from("advances").insert({
-      owner_id: operatorInfo.owner_id,
+    const { error: advanceError } = await supabase.from("advances").insert({
       user_id: operatorInfo.owner_id,
       employee_id: employeeId,
       date,
@@ -92,19 +126,18 @@ export default function OperatorDashboard() {
       note: note || "Advance payment",
       entered_by: user.id,
     });
-    if (error) { setError("Could not save advance: " + error.message); return; }
+    if (advanceError) { setError("Could not save advance: " + advanceError.message); return; }
     setAdvanceFor(null);
     showToast("Advance recorded");
     load();
   };
 
   const submitCorrection = async ({ employeeId, day, entityType, entityId, requestedValue, reason }) => {
-    const requestMonth = (day || requestedValue.date || "").slice(0, 7) || month;
-    const { error } = await supabase.from("correction_requests").insert({
+    const { error: correctionError } = await supabase.from("correction_requests").insert({
       owner_id: operatorInfo.owner_id,
       company_id: operatorInfo.company_id,
       employee_id: employeeId,
-      month: requestMonth,
+      month: cycleMonth,
       day: entityType === "attendance" ? day : null,
       entity_type: entityType,
       entity_id: entityId,
@@ -113,7 +146,7 @@ export default function OperatorDashboard() {
       requested_by: user.id,
       status: "pending",
     });
-    if (error) { setError("Could not send correction request: " + error.message); return; }
+    if (correctionError) { setError("Could not send correction request: " + correctionError.message); return; }
     setCorrectionFor(null);
     showToast("Correction request sent to the owner");
     load();
@@ -144,7 +177,9 @@ export default function OperatorDashboard() {
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 font-bold text-sm">₹</div>
             <div className="leading-tight">
               <p className="text-sm font-bold text-slate-800">{company?.name || "Loading…"}</p>
-              <p className="text-[11px] text-slate-400">Daily Attendance & Advances · {month}</p>
+              <p className="text-[11px] text-slate-400">
+                Attendance · {cycleMonth} <span className="hidden sm:inline">({start} → {end})</span>
+              </p>
             </div>
           </div>
           <button onClick={signOut} className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1">
@@ -158,7 +193,7 @@ export default function OperatorDashboard() {
         {error && <p className="text-sm text-rose-600 bg-rose-50 rounded-lg px-4 py-2.5">{error}</p>}
         {locked && (
           <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-100 rounded-xl px-4 py-3">
-            <Icon name="lock" size={15} /> {month} is locked by the owner. You can view records but cannot make changes.
+            <Icon name="lock" size={15} /> {cycleMonth} is locked by the owner. You can view records but cannot make changes.
           </div>
         )}
 
@@ -197,9 +232,7 @@ export default function OperatorDashboard() {
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-slate-800 truncate">{e.name}</p>
-                          <p className="text-xs text-slate-400 truncate">
-                            {[e.employee_code, `${inr(e.daily_wage)}/day`, `${inr(e.ot_rate)}/hr OT`].filter(Boolean).join(" · ")}
-                          </p>
+                          <p className="text-xs text-slate-400 truncate">{e.employee_code}</p>
                         </div>
                       </div>
                       <Icon name="chevronRight" size={16} className={`shrink-0 text-slate-400 transition-transform ${expanded ? "rotate-90" : ""}`} />
@@ -221,11 +254,13 @@ export default function OperatorDashboard() {
                         {operatorInfo.can_mark_attendance ? (
                           <AttendanceGrid
                             employee={{ id: e.id }}
+                            company={company}
                             companyId={operatorInfo.company_id}
-                            month={month}
+                            month={cycleMonth}
                             days={employeeDays.map((d) => ({
                               id: d.id, employeeId: d.employee_id, day: d.day,
-                              status: d.status, otHours: Number(d.ot_hours), note: d.note || "",
+                              status: d.status, otHours: Number(d.ot_hours), lateMarks: Number(d.late_marks || 0),
+                              note: d.note || "",
                             }))}
                             holidays={holidays}
                             locked={locked}
@@ -270,7 +305,7 @@ export default function OperatorDashboard() {
       {advanceFor && (
         <Modal open onClose={() => setAdvanceFor(null)} title={`Advance — ${advanceFor.name}`}>
           <AdvanceForm
-            defaultDate={`${month}-${String(new Date().getDate()).padStart(2, "0")}`}
+            defaultDate={defaultAdvanceDate}
             onClose={() => setAdvanceFor(null)}
             onSubmit={(data) => addAdvance(advanceFor.id, data)}
           />
@@ -282,19 +317,17 @@ export default function OperatorDashboard() {
           <CorrectionRequestForm
             initial={{
               employeeId: correctionFor.employee.id,
-              month,
+              month: cycleMonth,
               day: correctionFor.day,
               date: correctionFor.day,
               entityType: correctionFor.entityType,
               status: days.find((d) => d.employee_id === correctionFor.employee.id && d.day === correctionFor.day)?.status || "present",
               otHours: Number(days.find((d) => d.employee_id === correctionFor.employee.id && d.day === correctionFor.day)?.ot_hours || 0),
+              lateMarks: Number(days.find((d) => d.employee_id === correctionFor.employee.id && d.day === correctionFor.day)?.late_marks || 0),
             }}
             entries={correctionFor.entries || []}
             onClose={() => setCorrectionFor(null)}
-            onSubmit={(data) => submitCorrection({
-              ...data,
-              employeeId: correctionFor.employee.id,
-            })}
+            onSubmit={(data) => submitCorrection({ ...data, employeeId: correctionFor.employee.id })}
           />
         </Modal>
       )}

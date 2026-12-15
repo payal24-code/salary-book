@@ -5,7 +5,7 @@ import { CompanyForm } from "../components/Forms";
 import { inr } from "../lib/utils";
 
 export default function CompaniesPage({ ctx }) {
-  const { companies, employees, addCompany, updateCompany, deleteCompany, outstandingFor, currentMonth } = ctx;
+  const { companies, employees, addCompany, updateCompany, deleteCompany, outstandingFor, activeCycleForCompany } = ctx;
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -25,7 +25,8 @@ export default function CompaniesPage({ ctx }) {
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {companies.map((c) => {
           const emps = employees.filter((e) => e.companyId === c.id);
-          const outstanding = emps.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0);
+          const activeMonth = activeCycleForCompany(c.id);
+          const outstanding = emps.reduce((s, e) => s + outstandingFor(e.id, activeMonth), 0);
           return (
             <div key={c.id} className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm flex flex-col">
               <div className="flex items-start justify-between">
@@ -40,6 +41,7 @@ export default function CompaniesPage({ ctx }) {
               <div className="flex gap-1.5 flex-wrap mt-2">
                 {c.type && <Badge tone="indigo">{c.type}</Badge>}
                 {c.codePrefix && <Badge tone="slate">IDs: {c.codePrefix}-</Badge>}
+                {c.customCycle && <Badge tone="indigo">Cycle {c.cycleStartDay}→{c.cycleEndDay}{c.cycleEndOffset ? " +1mo" : ""}</Badge>}
               </div>
               <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-100">
                 <div><p className="text-lg font-bold text-slate-800">{emps.length}</p><p className="text-xs text-slate-400">Employees</p></div>

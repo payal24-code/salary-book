@@ -67,7 +67,19 @@ This update adds the features deferred in Phase 1:
   **Settings → API** in Supabase and click **Reload schema cache**.
 
 Run them in this order: `schema.sql` → `admin-migration.sql` →
-`operator-migration.sql` → `phase2-migration.sql` → `phase2-fixes-migration.sql`.
+`operator-migration.sql` → `phase2-migration.sql` → `phase2-fixes-migration.sql`
+→ `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`.
+
+Phase 3 adds late marks, per-company attendance cycles, the owner attendance
+sheet, cycle-aware reports/locks, and operator wage isolation. Operators read
+employee identity fields through `get_operator_employees()` only; direct
+`employees` SELECT access is removed.
+
+Phase 4 adds carried-forward advance balances and archived employees. An
+advance is deducted only for the cycle where the owner records its use; the
+unused balance stays on the employee for later cycles. Archived employees are
+frozen and hidden from every normal screen until restored from **Archive**.
+Permanent delete requires the owner's password and recommends archiving first.
 
 ### Testing checklist
 
@@ -91,6 +103,31 @@ Run them in this order: `schema.sql` → `admin-migration.sql` →
 9. As an operator, search for an employee by name and by ID; tap a name to
    open its calendar and tap it again to collapse it. Open a second name and
    confirm the first calendar closes.
+10. Mark a present day with late marks and confirm the charge equals
+    `late marks × OT rate`, appears in Overview/Reports/salary slip, and is
+    zeroed if the day is changed to absent.
+11. Create a company with a custom cycle (for example starts 25, ends 26,
+    next month) and confirm the grid, totals, reports, advances/payments and
+    lock labels all follow `25 Dec 2026 → 26 Jan 2027`.
+12. Open **Attendance Sheet** as owner and export it; confirm the on-screen
+    daily rows and exported `.xlsx` match for a worker, a company and all
+    companies.
+13. As an operator, confirm the employee list shows only names and IDs — no
+    daily wage or OT rate — and that direct `employees` queries are blocked.
+14. Unlock all cycles, edit a company's custom cycle, and confirm existing
+    totals, deductions and correction months move to the new cycle keys. While
+    any cycle is locked, the cycle edit should be rejected.
+15. Record a large advance (for example ₹50,000), then use only ₹20,000 in one
+    cycle. Confirm salary/reports deduct ₹20,000 and the other ₹30,000 is shown
+    as carried forward; use part of it again in a later cycle.
+16. Archive an employee and confirm they vanish from Employees, search,
+    Attendance Sheet, Reports, Dashboard, operator view and Admin. Try to add
+    attendance or an advance for them and confirm the write is refused.
+17. Restore the same employee from **Archive** and confirm their records and
+    editable state return unchanged.
+18. Choose delete for an employee and confirm a password prompt appears with an
+    archive recommendation. Cancel with the wrong password, then archive
+    instead and confirm no history was lost.
 
 ---
 

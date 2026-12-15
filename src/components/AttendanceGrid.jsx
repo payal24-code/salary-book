@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { autoAbsentFlags, monthDates, shortDay, weekdayShort, todayISO, isHoliday, attendanceSummary } from "../lib/attendance";
+import {
+  autoAbsentFlags, cycleDateStrings, monthDates, shortDay, weekdayShort,
+  todayISO, isHoliday, attendanceSummary,
+} from "../lib/attendance";
 import { fmtDate } from "../lib/utils";
 import Icon from "./Icon";
 import { Modal, Button } from "./UI";
@@ -10,26 +13,29 @@ import { Modal, Button } from "./UI";
  * writes a single day; no monthly totals are edited here.
  */
 export default function AttendanceGrid({
-  employee, companyId, month, days = [], holidays = [], locked = false,
+  employee, company = null, companyId, month, days = [], holidays = [], locked = false,
   canEdit = true, onSave, onDelete, onRequestCorrection, showFlag = true,
 }) {
-  const monthDays = monthDates(month);
+  const monthDays = company ? cycleDateStrings(company, month) : monthDates(month);
   const today = todayISO();
-  const [otDrafts, setOtDrafts] = useState({});
   const [pickerDay, setPickerDay] = useState(null);
-  const [pickerDraft, setPickerDraft] = useState({ status: "present", otHours: "" });
+  const [pickerDraft, setPickerDraft] = useState({ status: "present", otHours: "", lateMarks: "" });
   const byDay = Object.fromEntries(days.map((d) => [d.day, d]));
   const summary = attendanceSummary(days);
   const flags = showFlag
-    ? autoAbsentFlags({ attendanceDays: days, holidays, employeeId: employee?.id, companyId, month, today })
+    ? autoAbsentFlags({ attendanceDays: days, holidays, employeeId: employee?.id, companyId, month, company, today })
     : [];
+  const holidayCount = holidays.filter((h) => h.companyId === companyId && monthDays.includes(h.date)).length;
 
   const saveDay = (date, patch) => {
     if (!canEdit || locked) return;
     const current = byDay[date];
+    const status = patch.status ?? current?.status ?? "present";
+    const present = status === "present";
     onSave?.(date, {
-      status: patch.status ?? current?.status ?? "present",
-      otHours: patch.otHours ?? current?.otHours ?? 0,
+      status,
+      otHours: present ? patch.otHours ?? current?.otHours ?? 0 : 0,
+      lateMarks: present ? patch.lateMarks ?? current?.lateMarks ?? 0 : 0,
       note: current?.note || "",
     });
   };
@@ -40,13 +46,16 @@ export default function AttendanceGrid({
     setPickerDraft({
       status: rec?.status || "present",
       otHours: rec?.otHours ?? "",
+      lateMarks: rec?.lateMarks ?? "",
     });
     setPickerDay(date);
   };
   const savePicker = () => {
     if (!pickerDay) return;
-    const otHours = pickerDraft.status === "present" ? (Number(pickerDraft.otHours) || 0) : 0;
-    saveDay(pickerDay, { status: pickerDraft.status, otHours });
+    const present = pickerDraft.status === "present";
+    const otHours = present ? (Number(pickerDraft.otHours) || 0) : 0;
+    const lateMarks = present ? Math.max(0, Math.floor(Number(pickerDraft.lateMarks) || 0)) : 0;
+    saveDay(pickerDay, { status: pickerDraft.status, otHours, lateMarks });
     setPickerDay(null);
   };
   const clearDay = () => {
@@ -58,11 +67,12 @@ export default function AttendanceGrid({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3 text-xs text-slate-500">
+        <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-emerald-500" /> Present {summary.presentDays}</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-rose-400" /> Absent {days.filter((d) => d.status === "absent").length}</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400" /> Holiday {holidays.filter((h) => h.companyId === companyId && h.date.startsWith(month)).length}</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400" /> Holiday {holidayCount}</span>
           <span>OT {summary.otHours} hr</span>
+          <span className="text-rose-600">Late {summary.lateMarks}</span>
         </div>
         {locked && <span className="text-xs font-medium text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
       </div>
@@ -98,35 +108,21 @@ export default function AttendanceGrid({
                 disabled={!editable || holiday}
                 onClick={() => openPicker(date)}
                 className="w-full text-left disabled:cursor-default"
-                title={holiday ? "Company holiday" : future ? "Future date" : "Choose present or absent"}
+                title={holiday ? "Company holiday" : future ? "Future date" : "Choose status, OT and late marks"}
               >
                 <span className="block text-[10px] font-semibold leading-none">{shortDay(date)}</span>
                 <span className="block text-[9px] opacity-70 leading-none mt-0.5">{weekdayShort(date)}</span>
                 <span className="block text-xs font-bold leading-none mt-1.5">
                   {holiday ? "H" : rec?.status === "present" ? "P" : rec?.status === "absent" ? "A" : "·"}
                 </span>
+                {(rec?.otHours > 0 || rec?.lateMarks > 0) && (
+                  <span className="block text-[9px] leading-none mt-1 truncate">
+                    {rec.otHours > 0 ? `OT ${rec.otHours}` : ""}
+                    {rec.otHours > 0 && rec.lateMarks > 0 ? " · " : ""}
+                    {rec.lateMarks > 0 ? `L${rec.lateMarks}` : ""}
+                  </span>
+                )}
               </button>
-              {rec && !holiday && rec.status === "present" && (
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  disabled={!editable}
-                  value={otDrafts[date] ?? rec.otHours ?? ""}
-                  placeholder="OT"
-                  onChange={(e) => setOtDrafts((d) => ({ ...d, [date]: e.target.value }))}
-                  onBlur={(e) => {
-                    const value = Number(e.target.value) || 0;
-                    if (value !== (rec.otHours || 0)) saveDay(date, { otHours: value });
-                    setOtDrafts((d) => {
-                      const next = { ...d };
-                      delete next[date];
-                      return next;
-                    });
-                  }}
-                  className="mt-1 w-full rounded border border-current/20 bg-white/70 px-1 py-0.5 text-[10px] disabled:opacity-60"
-                />
-              )}
               {rec && canEdit && !locked && onRequestCorrection && (
                 <button type="button" onClick={() => onRequestCorrection(date)} className="mt-1 text-[9px] underline opacity-70 hover:opacity-100">
                   Request fix
@@ -139,10 +135,10 @@ export default function AttendanceGrid({
           );
         })}
       </div>
-      <p className="text-[11px] text-slate-400">Tap a day to choose present or absent. Holidays are skipped by the 7-day flag and never counted as present.</p>
+      <p className="text-[11px] text-slate-400">Tap a day to choose present or absent, OT hours and late marks. Holidays are skipped by the 7-day flag.</p>
 
       <Modal open={!!pickerDay} onClose={() => setPickerDay(null)} title={pickerDay ? `Mark attendance — ${fmtDate(pickerDay)}` : "Mark attendance"}>
-        <p className="text-xs text-slate-400 mb-4">Choose the status and OT hours for this day.</p>
+        <p className="text-xs text-slate-400 mb-4">Choose the status, OT hours and late marks for this day.</p>
         <div className="grid grid-cols-2 gap-2 mb-4">
           <button
             type="button"
@@ -153,27 +149,44 @@ export default function AttendanceGrid({
           </button>
           <button
             type="button"
-            onClick={() => setPickerDraft((d) => ({ ...d, status: "absent", otHours: "" }))}
+            onClick={() => setPickerDraft((d) => ({ ...d, status: "absent", otHours: "", lateMarks: "" }))}
             className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "absent" ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             Absent
           </button>
         </div>
 
-        <label className="block mb-1.5">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">OT hours</span>
-          <input
-            type="number"
-            min="0"
-            step="0.5"
-            disabled={pickerDraft.status !== "present"}
-            value={pickerDraft.status === "present" ? pickerDraft.otHours : ""}
-            onChange={(e) => setPickerDraft((d) => ({ ...d, otHours: e.target.value }))}
-            placeholder="0"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 disabled:bg-slate-50 disabled:text-slate-400"
-          />
-        </label>
-        <p className="text-[11px] text-slate-400 mb-4">OT is saved only when the day is marked Present.</p>
+        <div className="grid grid-cols-2 gap-3 mb-2">
+          <label className="block">
+            <span className="block text-xs font-medium text-slate-500 mb-1.5">OT hours</span>
+            <input
+              type="number"
+              min="0"
+              step="0.5"
+              disabled={pickerDraft.status !== "present"}
+              value={pickerDraft.status === "present" ? pickerDraft.otHours : ""}
+              onChange={(e) => setPickerDraft((d) => ({ ...d, otHours: e.target.value }))}
+              placeholder="0"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 disabled:bg-slate-50 disabled:text-slate-400"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-xs font-medium text-slate-500 mb-1.5">Late marks</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              disabled={pickerDraft.status !== "present"}
+              value={pickerDraft.status === "present" ? pickerDraft.lateMarks : ""}
+              onChange={(e) => setPickerDraft((d) => ({ ...d, lateMarks: e.target.value }))}
+              placeholder="0"
+              className="w-full rounded-lg border border-rose-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-400 disabled:bg-slate-50 disabled:text-slate-400"
+            />
+          </label>
+        </div>
+        <p className="text-[11px] text-slate-400 mb-4">
+          OT hours are paid at the employee's OT rate. Each late mark is charged as one hour at that same rate and is deducted from salary.
+        </p>
 
         {onDelete && pickerRec && (
           <button type="button" onClick={clearDay} className="mb-4 w-full text-xs text-rose-600 hover:text-rose-700">Clear this entry</button>

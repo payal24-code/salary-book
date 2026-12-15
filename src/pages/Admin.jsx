@@ -1,35 +1,57 @@
 import { useState } from "react";
 import { useAdminOverview } from "../lib/adminData";
-import { inr, currentMonthKey, fmtDate } from "../lib/utils";
+import { inr, fmtDate } from "../lib/utils";
+import { attendanceSummary, cycleDateRange, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
 
 export default function AdminPage() {
-  const { loading, error, profiles, companies, employees, monthlyRecords, advances, payments, reload } = useAdminOverview(true);
+  const { loading, error, profiles, companies, employees, monthlyRecords, attendanceDays, deductions, advanceApplications, payments, reload } = useAdminOverview(true);
   const [selectedUserId, setSelectedUserId] = useState(null);
-  const currentMonth = currentMonthKey();
 
   const grossFor = (employeeId, month) => {
-    const rec = monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month);
     const emp = employees.find((e) => e.id === employeeId);
-    if (!rec || !emp) return { presentDays: 0, otHours: 0, basic: 0, ot: 0, gross: 0 };
-    const basic = rec.presentDays * emp.dailyWage;
-    const ot = rec.otHours * emp.otRate;
-    return { presentDays: rec.presentDays, otHours: rec.otHours, basic, ot, gross: basic + ot };
+    if (!emp) return { presentDays: 0, otHours: 0, lateMarks: 0, basic: 0, ot: 0, gross: 0, lateCharge: 0 };
+    const rec = monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month);
+    const company = companies.find((c) => c.id === emp.companyId);
+    const { start, end } = cycleDateRange(company, month);
+    const daily = attendanceDays.filter((d) => d.employeeId === employeeId && d.day >= start && d.day <= end);
+    const summary = daily.length ? attendanceSummary(daily) : null;
+    const presentDays = summary ? summary.presentDays : rec?.presentDays || 0;
+    const otHours = summary ? summary.otHours : rec?.otHours || 0;
+    const lateMarks = summary ? summary.lateMarks : 0;
+    const basic = presentDays * emp.dailyWage;
+    const ot = otHours * emp.otRate;
+    const lateCharge = lateMarks * emp.otRate;
+    return { presentDays, otHours, lateMarks, basic, ot, gross: basic + ot, lateCharge };
   };
   const deductionFor = (employeeId, month) =>
-    monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month)?.deduction || 0;
+    deductions.find((d) => d.employeeId === employeeId && d.month === month)?.amount
+      ?? monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month)?.deduction
+      ?? 0;
+
+  const inCycle = (employeeId, month, date) => {
+    const emp = employees.find((e) => e.id === employeeId);
+    const company = companies.find((c) => c.id === emp?.companyId);
+    const { start, end } = cycleDateRange(company, month);
+    return date >= start && date <= end;
+  };
 
   const outstandingFor = (employeeId, month) => {
-    const { gross } = grossFor(employeeId, month);
-    const adv = advances.filter((a) => a.employeeId === employeeId && a.date.startsWith(month)).reduce((s, a) => s + a.amount, 0);
-    const pay = payments.filter((p) => p.employeeId === employeeId && p.date.startsWith(month)).reduce((s, p) => s + p.amount, 0);
-    return gross - deductionFor(employeeId, month) - adv - pay;
+    const { gross, lateCharge } = grossFor(employeeId, month);
+    const advApplied = advanceApplications
+      .filter((a) => a.employeeId === employeeId && a.month === month)
+      .reduce((s, a) => s + a.amount, 0);
+    const pay = payments.filter((p) => p.employeeId === employeeId && inCycle(employeeId, month, p.date)).reduce((s, p) => s + p.amount, 0);
+    return gross - lateCharge - deductionFor(employeeId, month) - advApplied - pay;
   };
 
   const userStats = profiles.map((p) => {
     const userCompanies = companies.filter((c) => c.userId === p.id);
     const userEmployees = employees.filter((e) => e.userId === p.id);
-    const outstanding = userEmployees.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0);
+    const outstanding = userEmployees.reduce((s, e) => {
+      const company = userCompanies.find((c) => c.id === e.companyId);
+      return s + outstandingFor(e.id, cycleKeyForDate(company, todayISO()));
+    }, 0);
     return { ...p, companyCount: userCompanies.length, employeeCount: userEmployees.length, outstanding };
   });
 
@@ -63,7 +85,7 @@ export default function AdminPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-800">{selectedUser.email}</h1>
           <p className="text-sm text-slate-400 mt-0.5">
-            {selectedUser.companyCount} companies · {selectedUser.employeeCount} employees · Outstanding this month: <span className="font-semibold text-rose-600">{inr(selectedUser.outstanding)}</span>
+            {selectedUser.companyCount} companies · {selectedUser.employeeCount} employees · Outstanding (active cycle): <span className="font-semibold text-rose-600">{inr(selectedUser.outstanding)}</span>
           </p>
         </div>
 
@@ -73,6 +95,7 @@ export default function AdminPage() {
           )}
           {userCompanies.map((co) => {
             const coEmployees = userEmployees.filter((e) => e.companyId === co.id);
+            const activeMonth = cycleKeyForDate(co, todayISO());
             return (
               <div key={co.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                 <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
@@ -89,22 +112,26 @@ export default function AdminPage() {
                         <th className="px-5 py-2.5 font-medium">Employee</th>
                         <th className="px-5 py-2.5 font-medium">Daily Wage</th>
                         <th className="px-5 py-2.5 font-medium">OT Rate</th>
-                        <th className="px-5 py-2.5 font-medium">Gross (this month)</th>
+                        <th className="px-5 py-2.5 font-medium">Gross (cycle)</th>
+                        <th className="px-5 py-2.5 font-medium">Late Marks</th>
+                        <th className="px-5 py-2.5 font-medium">Late Charge</th>
                         <th className="px-5 py-2.5 font-medium">Deduction</th>
                         <th className="px-5 py-2.5 font-medium">Outstanding</th>
                       </tr>
                     </thead>
                     <tbody>
                       {coEmployees.map((e) => {
-                        const { gross } = grossFor(e.id, currentMonth);
-                        const out = outstandingFor(e.id, currentMonth);
+                        const { gross, lateMarks, lateCharge } = grossFor(e.id, activeMonth);
+                        const out = outstandingFor(e.id, activeMonth);
                         return (
                           <tr key={e.id} className="border-b border-slate-50 last:border-0">
                             <td className="px-5 py-3 font-medium text-slate-700">{e.name}</td>
                             <td className="px-5 py-3 text-slate-500">{inr(e.dailyWage)}</td>
                             <td className="px-5 py-3 text-slate-500">{inr(e.otRate)}/hr</td>
                             <td className="px-5 py-3 text-slate-600">{inr(gross)}</td>
-                            <td className="px-5 py-3 text-amber-600">{inr(deductionFor(e.id, currentMonth))}</td>
+                            <td className="px-5 py-3 text-rose-600">{lateMarks}</td>
+                            <td className="px-5 py-3 text-rose-600">{inr(lateCharge)}</td>
+                            <td className="px-5 py-3 text-amber-600">{inr(deductionFor(e.id, activeMonth))}</td>
                             <td className="px-5 py-3">
                               <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${out > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{inr(out)}</span>
                             </td>
@@ -112,7 +139,7 @@ export default function AdminPage() {
                         );
                       })}
                       {coEmployees.length === 0 && (
-                        <tr><td colSpan={6} className="text-center py-6 text-slate-400 text-xs">No employees in this company.</td></tr>
+                        <tr><td colSpan={8} className="text-center py-6 text-slate-400 text-xs">No employees in this company.</td></tr>
                       )}
                     </tbody>
                   </table>

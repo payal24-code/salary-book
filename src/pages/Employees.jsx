@@ -1,14 +1,16 @@
 import { useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Badge, FilterChip, Modal, ConfirmDialog } from "../components/UI";
+import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
 import { EmployeeForm } from "../components/Forms";
 import { inr } from "../lib/utils";
 
 export default function EmployeesPage({ ctx }) {
-  const { companies, employees, addEmployee, updateEmployee, deleteEmployee, grossFor, outstandingFor, goEmployee, currentMonth } = ctx;
+  const { companies, employees, addEmployee, updateEmployee, deleteEmployee, archiveEmployee, grossFor, outstandingFor, goEmployee, activeCycleForCompany } = ctx;
   const [companyFilter, setCompanyFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [confirmArchive, setConfirmArchive] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const formOpen = addOpen || !!editing;
   const closeForm = () => { setAddOpen(false); setEditing(null); };
@@ -48,8 +50,9 @@ export default function EmployeesPage({ ctx }) {
             <tbody>
               {filtered.map((e) => {
                 const co = companies.find((c) => c.id === e.companyId);
-                const { gross } = grossFor(e.id, currentMonth);
-                const out = outstandingFor(e.id, currentMonth);
+                const activeMonth = activeCycleForCompany(e.companyId);
+                const { gross } = grossFor(e.id, activeMonth);
+                const out = outstandingFor(e.id, activeMonth);
                 return (
                   <tr key={e.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/70 transition-colors cursor-pointer" onClick={() => goEmployee(e.id)}>
                     <td className="px-5 py-3.5">
@@ -69,7 +72,8 @@ export default function EmployeesPage({ ctx }) {
                     <td className="px-5 py-3.5">
                       <div className="flex justify-end gap-1" onClick={(ev) => ev.stopPropagation()}>
                         <button onClick={() => setEditing(e)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"><Icon name="edit" size={14} /></button>
-                        <button onClick={() => setConfirmDelete(e)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600"><Icon name="trash" size={14} /></button>
+                        <button onClick={() => setConfirmArchive(e)} className="p-1.5 rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600" title="Archive (freeze and hide)"><Icon name="archive" size={14} /></button>
+                        <button onClick={() => setConfirmDelete(e)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600" title="Delete permanently"><Icon name="trash" size={14} /></button>
                       </div>
                     </td>
                   </tr>
@@ -96,9 +100,16 @@ export default function EmployeesPage({ ctx }) {
       </Modal>
 
       <ConfirmDialog
+        open={!!confirmArchive}
+        danger={false}
+        title="Archive employee?"
+        message={`"${confirmArchive?.name}" will be frozen and removed from every normal screen. You can restore them from the Archive tile at any time.`}
+        onCancel={() => setConfirmArchive(null)}
+        onConfirm={() => { archiveEmployee(confirmArchive.id); setConfirmArchive(null); }}
+      />
+      <PasswordConfirmDialog
         open={!!confirmDelete}
-        title="Delete employee?"
-        message={`This will remove "${confirmDelete?.name}" along with all salary, advance, and payment records. This cannot be undone.`}
+        name={confirmDelete?.name}
         onCancel={() => setConfirmDelete(null)}
         onConfirm={() => { deleteEmployee(confirmDelete.id); setConfirmDelete(null); }}
       />

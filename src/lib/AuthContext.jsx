@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 
 const AuthContext = createContext(null);
@@ -69,12 +69,22 @@ export function AuthProvider({ children }) {
       });
   }, [session?.user?.id]);
 
+  // Re-enters the current account password. Supabase creates a fresh session
+  // on success; we only use the result to authorize a permanent delete.
+  const verifyPassword = useCallback(async (password) => {
+    const email = session?.user?.email;
+    if (!email || !password) return false;
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return !error;
+  }, [session?.user?.email]);
+
   const value = {
     session,
     user: session?.user || null,
     isPasswordRecovery,
     clearPasswordRecovery: () => setIsPasswordRecovery(false),
     signOut: () => supabase.auth.signOut(),
+    verifyPassword,
     isAdmin: !!profile?.is_admin,
     profileLoading,
     operatorInfo,

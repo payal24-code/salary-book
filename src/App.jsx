@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { useSalaryData } from "./lib/dataStore";
 import { getRecentMonths, currentMonthKey } from "./lib/utils";
+import { cycleDateRange, cycleKeyForDate, todayISO } from "./lib/attendance";
 import Icon from "./components/Icon";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
@@ -13,7 +14,9 @@ import ReportsPage from "./pages/Reports";
 import AdminPage from "./pages/Admin";
 import TeamPage from "./pages/Team";
 import CalendarPage from "./pages/Calendar";
+import AttendanceSheetPage from "./pages/AttendanceSheet";
 import CorrectionsPage from "./pages/Corrections";
+import ArchivePage from "./pages/Archive";
 import ActivityPage from "./pages/Activity";
 import OperatorDashboard from "./pages/OperatorDashboard";
 
@@ -21,7 +24,9 @@ const NAV = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "companies", label: "Companies", icon: "building" },
   { key: "employees", label: "Employees", icon: "users" },
+  { key: "archive", label: "Archive", icon: "archive" },
   { key: "calendar", label: "Calendar & Locks", icon: "calendar" },
+  { key: "attendanceSheet", label: "Attendance Sheet", icon: "fileSheet" },
   { key: "corrections", label: "Corrections", icon: "flag" },
   { key: "team", label: "Team", icon: "team" },
   { key: "reports", label: "Reports", icon: "reports" },
@@ -38,8 +43,14 @@ function AppShell() {
   }, []);
 
   const data = useSalaryData(user?.id, pushToast);
+  const { advanceAppliedFor, advanceBalanceFor } = data;
   const months = useMemo(() => getRecentMonths(6), []);
   const currentMonth = currentMonthKey();
+
+  // Archived workers are frozen and live only in the Archive tile. Everywhere
+  // else in the app works from the active list below.
+  const activeEmployees = useMemo(() => data.employees.filter((e) => !e.archived), [data.employees]);
+  const archivedEmployees = useMemo(() => data.employees.filter((e) => e.archived), [data.employees]);
 
   const [page, setPage] = useState("dashboard");
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
@@ -57,48 +68,96 @@ function AppShell() {
       ?? 0;
   }, [data.deductions, data.monthlyRecords]);
 
-  // Daily attendance rows are authoritative once they exist for a month;
+  // Daily attendance rows are authoritative once they exist for a cycle;
   // older months that only have a monthly summary keep working unchanged.
   const grossFor = useCallback((employeeId, month) => {
     const rec = data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month);
-    const emp = data.employees.find((e) => e.id === employeeId);
-    if (!emp) return { presentDays: 0, otHours: 0, basic: 0, ot: 0, gross: 0, deduction: 0 };
-    const daily = data.attendanceDays.filter((d) => d.employeeId === employeeId && d.day.startsWith(month));
+    const emp = activeEmployees.find((e) => e.id === employeeId);
+    if (!emp) return { presentDays: 0, otHours: 0, lateMarks: 0, basic: 0, ot: 0, gross: 0, lateCharge: 0, netPayable: 0, deduction: 0 };
+    const company = data.companies.find((c) => c.id === emp.companyId);
+    const { start, end } = cycleDateRange(company, month);
+    const daily = data.attendanceDays.filter((d) => d.employeeId === employeeId && d.day >= start && d.day <= end);
     const presentDays = daily.length
       ? daily.filter((d) => d.status === "present").length
       : rec?.presentDays || 0;
     const otHours = daily.length
       ? daily.filter((d) => d.status === "present").reduce((s, d) => s + (d.otHours || 0), 0)
       : rec?.otHours || 0;
+    const lateMarks = daily.length
+      ? daily.filter((d) => d.status === "present").reduce((s, d) => s + (d.lateMarks || 0), 0)
+      : 0;
     const basic = presentDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
-    return { presentDays, otHours, basic, ot, gross: basic + ot, deduction: deductionFor(employeeId, month) };
-  }, [data.attendanceDays, data.monthlyRecords, data.employees, deductionFor]);
+    const gross = basic + ot;
+    // One late mark is charged as one hour at the employee's existing OT rate.
+    const lateCharge = lateMarks * emp.otRate;
+    return {
+      presentDays, otHours, lateMarks, basic, ot, gross, lateCharge,
+      netPayable: gross - lateCharge,
+      deduction: deductionFor(employeeId, month),
+    };
+  }, [data.attendanceDays, data.monthlyRecords, activeEmployees, data.companies, deductionFor]);
 
-  const advancesForMonth = useCallback((employeeId, month) => data.advances.filter((a) => a.employeeId === employeeId && a.date.startsWith(month)), [data.advances]);
-  const paymentsForMonth = useCallback((employeeId, month) => data.payments.filter((p) => p.employeeId === employeeId && p.date.startsWith(month)), [data.payments]);
+  const inCycle = useCallback((employeeId, month, date) => {
+    const emp = activeEmployees.find((e) => e.id === employeeId);
+    const company = data.companies.find((c) => c.id === emp?.companyId);
+    const { start, end } = cycleDateRange(company, month);
+    return date >= start && date <= end;
+  }, [activeEmployees, data.companies]);
+
+  const advancesForMonth = useCallback(
+    (employeeId, month) => data.advances.filter((a) => a.employeeId === employeeId && inCycle(employeeId, month, a.date)),
+    [data.advances, inCycle],
+  );
+  const paymentsForMonth = useCallback(
+    (employeeId, month) => data.payments.filter((p) => p.employeeId === employeeId && inCycle(employeeId, month, p.date)),
+    [data.payments, inCycle],
+  );
+  // Only the advance amount the owner applies to this cycle is deducted. Any
+  // unused advance remains in the worker's balance for future cycles.
   const outstandingFor = useCallback((employeeId, month) => {
-    const { gross } = grossFor(employeeId, month);
-    const advTotal = advancesForMonth(employeeId, month).reduce((s, a) => s + a.amount, 0);
+    const { gross, lateCharge } = grossFor(employeeId, month);
+    const advApplied = advanceAppliedFor(employeeId, month);
     const payTotal = paymentsForMonth(employeeId, month).reduce((s, p) => s + p.amount, 0);
-    return gross - deductionFor(employeeId, month) - advTotal - payTotal;
-  }, [grossFor, deductionFor, advancesForMonth, paymentsForMonth]);
+    return gross - lateCharge - deductionFor(employeeId, month) - advApplied - payTotal;
+  }, [grossFor, deductionFor, advanceAppliedFor, paymentsForMonth]);
 
   const monthLockFor = useCallback((companyId, month) => data.monthLocks.find((l) => l.companyId === companyId && l.month === month) || null, [data.monthLocks]);
 
-  const totalOutstanding = useMemo(() => data.employees.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0), [data.employees, outstandingFor, currentMonth]);
-  const totalAdvancesAll = useMemo(() => data.advances.reduce((s, a) => s + a.amount, 0), [data.advances]);
+  const cycleForCompany = useCallback((companyId, month) => {
+    const company = data.companies.find((c) => c.id === companyId);
+    return cycleDateRange(company, month);
+  }, [data.companies]);
+
+  const activeCycleForCompany = useCallback((companyId) => {
+    const company = data.companies.find((c) => c.id === companyId);
+    return company ? cycleKeyForDate(company, todayISO()) : currentMonth;
+  }, [data.companies, currentMonth]);
+
+  const totalOutstanding = useMemo(
+    () => activeEmployees.reduce((s, e) => s + outstandingFor(e.id, activeCycleForCompany(e.companyId)), 0),
+    [activeEmployees, outstandingFor, activeCycleForCompany],
+  );
+  const activeEmployeeIds = useMemo(() => new Set(activeEmployees.map((e) => e.id)), [activeEmployees]);
+  const totalAdvancesAll = useMemo(
+    () => data.advances.filter((a) => activeEmployeeIds.has(a.employeeId)).reduce((s, a) => s + a.amount, 0),
+    [data.advances, activeEmployeeIds],
+  );
+  const totalAdvanceBalance = useMemo(
+    () => activeEmployees.reduce((s, e) => s + advanceBalanceFor(e.id), 0),
+    [activeEmployees, advanceBalanceFor],
+  );
 
   const searchResults = useMemo(() => {
     if (!search.trim()) return [];
     const q = search.toLowerCase();
-    return data.employees.filter((e) => e.name.toLowerCase().includes(q) || (e.code || "").toLowerCase().includes(q)).slice(0, 8);
-  }, [search, data.employees]);
+    return activeEmployees.filter((e) => e.name.toLowerCase().includes(q) || (e.code || "").toLowerCase().includes(q)).slice(0, 8);
+  }, [search, activeEmployees]);
 
   const ctx = {
-    ...data, months, currentMonth,
-    grossFor, deductionFor, advancesForMonth, paymentsForMonth, outstandingFor, totalOutstanding, totalAdvancesAll,
-    monthLockFor, goEmployee, pushToast,
+    ...data, employees: activeEmployees, archivedEmployees, months, currentMonth,
+    grossFor, deductionFor, advancesForMonth, paymentsForMonth, outstandingFor, totalOutstanding, totalAdvancesAll, totalAdvanceBalance,
+    monthLockFor, cycleForCompany, activeCycleForCompany, goEmployee, pushToast,
   };
 
   if (data.loading) {
@@ -159,7 +218,9 @@ function AppShell() {
           {page === "companies" && <CompaniesPage ctx={ctx} />}
           {page === "employees" && <EmployeesPage ctx={ctx} />}
           {page === "employeeDetail" && <EmployeeDetailPage ctx={ctx} employeeId={selectedEmployeeId} back={() => navigate("employees")} />}
+          {page === "archive" && <ArchivePage ctx={ctx} />}
           {page === "calendar" && <CalendarPage ctx={ctx} />}
+          {page === "attendanceSheet" && <AttendanceSheetPage ctx={ctx} />}
           {page === "corrections" && <CorrectionsPage ctx={ctx} />}
           {page === "reports" && <ReportsPage ctx={ctx} />}
           {page === "team" && <TeamPage ctx={ctx} />}

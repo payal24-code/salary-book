@@ -13,7 +13,7 @@ export default function CorrectionsPage({ ctx }) {
   const describe = (r) => {
     const v = r.requestedValue || {};
     if (r.entityType === "attendance") {
-      return `${v.status || "present"} · OT ${v.otHours ?? 0} hr${v.note ? ` · ${v.note}` : ""}`;
+      return `${v.status || "present"} · OT ${v.otHours ?? 0} hr · Late ${v.lateMarks ?? v.late ?? 0}${v.note ? ` · ${v.note}` : ""}`;
     }
     return `${inr(v.amount)} on ${v.date || r.day || ""}${v.note ? ` · ${v.note}` : ""}`;
   };

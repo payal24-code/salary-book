@@ -4,18 +4,19 @@ import { MiniBarChart, MiniLineChart, LegendBars } from "../components/Charts";
 import { inr, CHART_COLORS } from "../lib/utils";
 
 export default function Dashboard({ ctx, navigate }) {
-  const { companies, employees, months, currentMonth, totalAdvancesAll, totalOutstanding, outstandingFor, grossFor } = ctx;
+  const { companies, employees, months, totalAdvancesAll, totalAdvanceBalance, totalOutstanding, outstandingFor, grossFor, activeCycleForCompany } = ctx;
 
   const outstandingByCompany = companies.map((c) => {
     const emps = employees.filter((e) => e.companyId === c.id);
-    const val = emps.reduce((s, e) => s + outstandingFor(e.id, currentMonth), 0);
+    const activeMonth = activeCycleForCompany(c.id);
+    const val = emps.reduce((s, e) => s + outstandingFor(e.id, activeMonth), 0);
     return { label: c.name.split(" ")[0], value: Math.max(val, 0), display: inr(Math.max(val, 0)) };
   });
 
   const empByCompany = companies.map((c, i) => ({ label: c.name, value: employees.filter((e) => e.companyId === c.id).length, color: CHART_COLORS[i % CHART_COLORS.length] }));
 
   const grossTrend = months.map((m) => ({ label: m.label.split(" ")[0], value: employees.reduce((s, e) => s + grossFor(e.id, m.key).gross, 0) }));
-  const totalGrossCurrent = employees.reduce((s, e) => s + grossFor(e.id, currentMonth).gross, 0);
+  const totalGrossCurrent = employees.reduce((s, e) => s + grossFor(e.id, activeCycleForCompany(e.companyId)).gross, 0);
 
   if (companies.length === 0) {
     return (
@@ -38,7 +39,7 @@ export default function Dashboard({ ctx, navigate }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard icon="building" label="Total Companies" value={companies.length} tone="indigo" onClick={() => navigate("companies")} />
         <StatCard icon="users" label="Total Employees" value={employees.length} tone="sky" onClick={() => navigate("employees")} />
-        <StatCard icon="wallet" label="Total Advances" value={inr(totalAdvancesAll)} tone="amber" />
+        <StatCard icon="wallet" label={`Advance Balance (received ${inr(totalAdvancesAll)})`} value={inr(totalAdvanceBalance)} tone="amber" />
         <StatCard icon="receipt" label="Outstanding Salary" value={inr(totalOutstanding)} tone="rose" />
       </div>
 

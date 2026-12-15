@@ -1,28 +1,38 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Badge, Row, FilterChip, StatCard, Modal, ConfirmDialog, ListTable } from "../components/UI";
-import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
+import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
+import { MonthlyRecordForm, AdvanceForm, AdvanceDeductionForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { inr, fmtDate } from "../lib/utils";
+import { formatCycleRange, todayISO } from "../lib/attendance";
 
 export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const {
     employees, companies, grossFor, deductionFor, outstandingFor, advances, payments,
-    advancesForMonth, paymentsForMonth, attendanceDays, holidays, monthLockFor,
-    upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment, deleteEmployee, updateEmployee,
+    advancesForMonth, paymentsForMonth, advanceAppliedFor, advanceAppliedAll, advanceBalanceFor, advanceAvailableFor,
+    attendanceDays, holidays, monthLockFor, cycleForCompany, activeCycleForCompany,
+    upsertMonthlyRecord, addAdvance, setAdvanceApplied, deleteAdvance, addPayment, deletePayment,
+    deleteEmployee, archiveEmployee, updateEmployee,
     saveAttendanceDay, deleteAttendanceDay, setDeduction, submitCorrectionRequest,
     months, currentMonth,
   } = ctx;
 
   const employee = employees.find((e) => e.id === employeeId);
-  const [month, setMonth] = useState(currentMonth);
+  const employeeCompanyId = employee?.companyId;
+  const [month, setMonth] = useState(() => activeCycleForCompany(employeeCompanyId) || currentMonth);
+  useEffect(() => {
+    if (employeeCompanyId) setMonth(activeCycleForCompany(employeeCompanyId));
+  }, [employeeCompanyId, activeCycleForCompany]);
   const [tab, setTab] = useState("overview");
   const [monthModal, setMonthModal] = useState(false);
   const [advModal, setAdvModal] = useState(false);
   const [payModal, setPayModal] = useState(false);
   const [editModal, setEditModal] = useState(false);
+  const [confirmArchiveEmp, setConfirmArchiveEmp] = useState(false);
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
+  const [advDedModal, setAdvDedModal] = useState(false);
   const [dedModal, setDedModal] = useState(false);
   const [correctionFor, setCorrectionFor] = useState(null);
   const [confirmDeleteDay, setConfirmDeleteDay] = useState(null);
@@ -37,15 +47,23 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   }
 
   const company = companies.find((c) => c.id === employee.companyId);
-  const { presentDays, otHours, basic, ot, gross } = grossFor(employee.id, month);
+  const range = cycleForCompany(employee.companyId, month);
+  const cycleLabel = company?.customCycle ? formatCycleRange(company, month) : "";
+  const monthLabel = `${months.find((m) => m.key === month)?.label || month}${cycleLabel ? ` (${cycleLabel})` : ""}`;
+  const inRangeDate = (date) => (date < range.start ? range.start : date > range.end ? range.end : date);
+  const { presentDays, otHours, lateMarks, basic, ot, gross, lateCharge, netPayable } = grossFor(employee.id, month);
   const monthAdvances = advancesForMonth(employee.id, month);
   const monthPayments = paymentsForMonth(employee.id, month);
   const advTotal = monthAdvances.reduce((s, a) => s + a.amount, 0);
+  const advApplied = advanceAppliedFor(employee.id, month);
+  const advAppliedAll = advanceAppliedAll(employee.id);
+  const advanceBalance = advanceBalanceFor(employee.id);
+  const advanceAvailable = advanceAvailableFor(employee.id, month);
   const payTotal = monthPayments.reduce((s, p) => s + p.amount, 0);
   const deduction = deductionFor(employee.id, month);
   const outstanding = outstandingFor(employee.id, month);
   const lock = monthLockFor(employee.companyId, month);
-  const employeeDays = attendanceDays.filter((d) => d.employeeId === employee.id && d.day.startsWith(month));
+  const employeeDays = attendanceDays.filter((d) => d.employeeId === employee.id && d.day >= range.start && d.day <= range.end);
 
   const empAdvancesAll = advances.filter((a) => a.employeeId === employee.id).sort((a, b) => (a.date < b.date ? 1 : -1));
   const empPaymentsAll = payments.filter((p) => p.employeeId === employee.id).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -70,7 +88,8 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           <div className="text-right"><p className="text-xs text-slate-400">Daily Wage</p><p className="text-sm font-semibold text-slate-700">{inr(employee.dailyWage)}</p></div>
           <div className="text-right"><p className="text-xs text-slate-400">OT Rate</p><p className="text-sm font-semibold text-slate-700">{inr(employee.otRate)}/hr</p></div>
           <Button variant="secondary" onClick={() => setEditModal(true)}><Icon name="edit" size={14} /> Edit</Button>
-          <Button variant="danger" onClick={() => setConfirmDeleteEmp(true)}><Icon name="trash" size={14} /></Button>
+          <Button variant="secondary" onClick={() => setConfirmArchiveEmp(true)} title="Archive (freeze and hide)"><Icon name="archive" size={14} /> Archive</Button>
+          <Button variant="danger" onClick={() => setConfirmDeleteEmp(true)} title="Delete permanently"><Icon name="trash" size={14} /></Button>
         </div>
       </div>
 
@@ -89,6 +108,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           <div className="flex gap-1.5 flex-wrap">
             {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{m.label}</FilterChip>)}
           </div>
+          <span className="text-[11px] text-slate-400">{range.start} → {range.end}</span>
         </div>
       )}
 
@@ -97,31 +117,36 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard icon="clock" label="Present Days" value={presentDays} tone="sky" />
             <StatCard icon="trending" label="OT Hours" value={otHours} tone="indigo" />
+            <StatCard icon="alert" label="Late Marks" value={lateMarks} tone="rose" />
             <StatCard icon="wallet" label="Gross Salary" value={inr(gross)} tone="amber" />
             <StatCard icon="receipt" label="Outstanding" value={inr(outstanding)} tone="rose" />
           </div>
           <div className="grid md:grid-cols-2 gap-4">
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">Salary Breakdown — {months.find((m) => m.key === month)?.label}</h3>
+              <h3 className="text-sm font-semibold text-slate-700 mb-3">Salary Breakdown — {monthLabel}</h3>
               <div className="space-y-2.5 text-sm">
                 <Row label={`Basic Salary (${presentDays} days × ${inr(employee.dailyWage)})`} value={inr(basic)} />
                 <Row label={`Overtime (${otHours} hrs × ${inr(employee.otRate)})`} value={inr(ot)} />
                 <div className="border-t border-slate-100 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold /></div>
-                <Row label="Deductions" value={"- " + inr(deduction)} tone="amber" />
-                <Row label="Total Advances" value={"- " + inr(advTotal)} tone="amber" />
-                <Row label="Total Payments" value={"- " + inr(payTotal)} tone="green" />
+                <Row label={`Late Marks (${lateMarks} × ${inr(employee.otRate)})`} value={"- " + inr(lateCharge)} tone="amber" />
+                <Row label="Salary After Late Marks" value={inr(netPayable)} />
+                <Row label="Other Deductions" value={"- " + inr(deduction)} tone="amber" />
+                <Row label="Advance Used This Cycle" value={"- " + inr(advApplied)} tone="amber" />
+                <Row label="Payments This Cycle" value={"- " + inr(payTotal)} tone="green" />
                 <div className="border-t border-slate-100 pt-2.5"><Row label="Outstanding Salary" value={inr(outstanding)} bold tone={outstanding > 0 ? "rose" : "green"} /></div>
               </div>
             </div>
             <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
               <h3 className="text-sm font-semibold text-slate-700 mb-3">All-time Summary</h3>
               <div className="space-y-2.5 text-sm">
-                <Row label="Total Advances (all months)" value={inr(totalAdvancesAll)} />
-                <Row label="Total Payments (all months)" value={inr(totalPaymentsAll)} />
+                <Row label="Advances Received (all cycles)" value={inr(totalAdvancesAll)} />
+                <Row label="Advance Used (all cycles)" value={inr(advAppliedAll)} />
+                <Row label="Unused Advance Carried Forward" value={inr(advanceBalance)} bold tone="amber" />
+                <Row label="Payments Made (all cycles)" value={inr(totalPaymentsAll)} />
                 <Row label="Advance Entries" value={empAdvancesAll.length} />
                 <Row label="Payment Entries" value={empPaymentsAll.length} />
               </div>
-              <p className="text-xs text-slate-400 mt-4 leading-relaxed">Each month is calculated independently — outstanding balances are never carried over to the next month.</p>
+              <p className="text-xs text-slate-400 mt-4 leading-relaxed">Only the advance amount you use in a cycle is deducted. Whatever remains is carried forward; payments count in the cycle they were paid.</p>
             </div>
           </div>
         </div>
@@ -131,13 +156,14 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-5">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">Day-by-day attendance — {months.find((m) => m.key === month)?.label}</h3>
+              <h3 className="text-sm font-semibold text-slate-700">Day-by-day attendance — {monthLabel}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Monthly totals are calculated from these entries.</p>
             </div>
             {lock && <Badge tone="rose">Locked {lock.month}</Badge>}
           </div>
           <AttendanceGrid
             employee={employee}
+            company={company}
             companyId={employee.companyId}
             month={month}
             days={employeeDays}
@@ -155,22 +181,25 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       {tab === "monthly" && (
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-700">{months.find((m) => m.key === month)?.label} Attendance & Overtime</h3>
+            <h3 className="text-sm font-semibold text-slate-700">{monthLabel} Attendance & Overtime</h3>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setDedModal(true)} disabled={!!lock}><Icon name="wallet" size={14} /> Deduction: {inr(deduction)}</Button>
               <Button onClick={() => setMonthModal(true)} disabled={!!lock || employeeDays.length > 0}><Icon name="edit" size={14} /> Update Record</Button>
             </div>
           </div>
           {employeeDays.length > 0 && <p className="text-xs text-indigo-600 bg-indigo-50 rounded-lg px-3 py-2">This month has day-level records. Totals come from Daily Attendance — edit individual days there instead.</p>}
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Present Days</p><p className="text-2xl font-bold text-slate-800">{presentDays}</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Overtime Hours</p><p className="text-2xl font-bold text-slate-800">{otHours}</p></div>
-            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Deductions</p><p className="text-2xl font-bold text-amber-600">{inr(deduction)}</p></div>
+            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Late Marks</p><p className="text-2xl font-bold text-rose-600">{lateMarks}</p></div>
+            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Other Deductions</p><p className="text-2xl font-bold text-amber-600">{inr(deduction)}</p></div>
           </div>
           <div className="rounded-xl border border-slate-100 p-4 space-y-2.5 text-sm">
             <Row label="Basic Salary = Present Days × Daily Wage" value={`${presentDays} × ${inr(employee.dailyWage)} = ${inr(basic)}`} />
             <Row label="Overtime Salary = OT Hours × OT Rate" value={`${otHours} × ${inr(employee.otRate)} = ${inr(ot)}`} />
             <div className="border-t border-slate-100 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold tone="indigo" /></div>
+            <Row label={`Late Mark Charge = ${lateMarks} × ${inr(employee.otRate)}`} value={"- " + inr(lateCharge)} tone="amber" />
+            <Row label="Salary After Late Marks" value={inr(netPayable)} bold />
           </div>
         </div>
       )}
@@ -179,15 +208,23 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">Advance History — {months.find((m) => m.key === month)?.label}</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Total this month: <span className="font-semibold text-amber-600">{inr(advTotal)}</span></p>
+              <h3 className="text-sm font-semibold text-slate-700">Advances — {monthLabel}</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Added in this cycle: <span className="font-semibold text-amber-600">{inr(advTotal)}</span> · Used in salary this cycle: <span className="font-semibold text-amber-600">{inr(advApplied)}</span></p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
+              <Button variant="secondary" onClick={() => setAdvDedModal(true)} disabled={!!lock}><Icon name="wallet" size={14} /> Use advance this cycle</Button>
               <Button onClick={() => setAdvModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Advance</Button>
             </div>
           </div>
-          <ListTable rows={monthAdvances} empty="No advances recorded for this month." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "advance", id })} fmtDate={fmtDate} inr={inr} />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] text-slate-400">Received (all cycles)</p><p className="text-sm font-semibold text-slate-700">{inr(totalAdvancesAll)}</p></div>
+            <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] text-slate-400">Used in this cycle</p><p className="text-sm font-semibold text-amber-600">{inr(advApplied)}</p></div>
+            <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] text-slate-400">Available this cycle</p><p className="text-sm font-semibold text-slate-700">{inr(advanceAvailable)}</p></div>
+            <div className="rounded-xl bg-amber-50 p-3"><p className="text-[11px] text-amber-600">Carried forward</p><p className="text-sm font-semibold text-amber-700">{inr(advanceBalance)}</p></div>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">Advances are no longer deducted just because of their date. Set how much to use in this cycle — for example, out of ₹50,000 received, using ₹20,000 leaves ₹30,000 for later cycles.</p>
+          <ListTable rows={monthAdvances} empty="No advances added in this cycle." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "advance", id })} fmtDate={fmtDate} inr={inr} />
         </div>
       )}
 
@@ -195,7 +232,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">Payment History — {months.find((m) => m.key === month)?.label}</h3>
+              <h3 className="text-sm font-semibold text-slate-700">Payment History — {monthLabel}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Total paid this month: <span className="font-semibold text-emerald-600">{inr(payTotal)}</span></p>
             </div>
             <div className="flex gap-2">
@@ -216,9 +253,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                   <th className="px-5 py-3 font-medium">Month</th>
                   <th className="px-5 py-3 font-medium">Present Days</th>
                   <th className="px-5 py-3 font-medium">OT Hours</th>
+                  <th className="px-5 py-3 font-medium">Late Marks</th>
                   <th className="px-5 py-3 font-medium">Gross Salary</th>
+                  <th className="px-5 py-3 font-medium">Late Charge</th>
                   <th className="px-5 py-3 font-medium">Deduction</th>
-                  <th className="px-5 py-3 font-medium">Advances</th>
+                  <th className="px-5 py-3 font-medium">Advance Used</th>
                   <th className="px-5 py-3 font-medium">Payments</th>
                   <th className="px-5 py-3 font-medium">Outstanding</th>
                 </tr>
@@ -226,7 +265,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <tbody>
                 {months.slice().reverse().map((m) => {
                   const g = grossFor(employee.id, m.key);
-                  const a = advancesForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
+                  const a = advanceAppliedFor(employee.id, m.key);
                   const p = paymentsForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
                   const o = outstandingFor(employee.id, m.key);
                   return (
@@ -234,7 +273,9 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                       <td className="px-5 py-3.5 font-medium text-slate-700">{m.label}</td>
                       <td className="px-5 py-3.5 text-slate-500">{g.presentDays}</td>
                       <td className="px-5 py-3.5 text-slate-500">{g.otHours}</td>
+                      <td className="px-5 py-3.5 text-rose-600">{g.lateMarks}</td>
                       <td className="px-5 py-3.5 text-slate-600">{inr(g.gross)}</td>
+                      <td className="px-5 py-3.5 text-rose-600">{inr(g.lateCharge)}</td>
                       <td className="px-5 py-3.5 text-amber-600">{inr(g.deduction)}</td>
                       <td className="px-5 py-3.5 text-amber-600">{inr(a)}</td>
                       <td className="px-5 py-3.5 text-emerald-600">{inr(p)}</td>
@@ -245,23 +286,34 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 border-t border-slate-100">Every month is independent — outstanding balances do not carry forward.</p>
+          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 border-t border-slate-100">Only the advance used in a cycle is deducted here. Unused advance carries forward to later cycles.</p>
         </div>
       )}
 
-      <Modal open={monthModal} onClose={() => setMonthModal(false)} title={`Update ${months.find((m) => m.key === month)?.label} Record`}>
+      <Modal open={monthModal} onClose={() => setMonthModal(false)} title={`Update ${monthLabel} Record`}>
         <MonthlyRecordForm initial={{ presentDays, otHours }} onClose={() => setMonthModal(false)} onSubmit={(data) => upsertMonthlyRecord(employee.id, month, data)} />
       </Modal>
       <Modal open={advModal} onClose={() => setAdvModal(false)} title="Add Advance">
-        <AdvanceForm defaultDate={`${month}-10`} onClose={() => setAdvModal(false)} onSubmit={(data) => addAdvance(employee.id, data)} />
+        <AdvanceForm defaultDate={inRangeDate(todayISO())} onClose={() => setAdvModal(false)} onSubmit={(data) => addAdvance(employee.id, data)} />
+      </Modal>
+      <Modal open={advDedModal} onClose={() => setAdvDedModal(false)} title={`Use Advance — ${monthLabel}`}>
+        {advDedModal && (
+          <AdvanceDeductionForm
+            initial={advApplied}
+            available={advanceAvailable}
+            monthLabel={monthLabel}
+            onClose={() => setAdvDedModal(false)}
+            onSubmit={(data) => setAdvanceApplied(employee.id, month, data.amount)}
+          />
+        )}
       </Modal>
       <Modal open={payModal} onClose={() => setPayModal(false)} title="Add Payment">
-        <PaymentForm defaultDate={`${month}-20`} onClose={() => setPayModal(false)} onSubmit={(data) => addPayment(employee.id, data)} />
+        <PaymentForm defaultDate={inRangeDate(todayISO())} onClose={() => setPayModal(false)} onSubmit={(data) => addPayment(employee.id, data)} />
       </Modal>
       <Modal open={editModal} onClose={() => setEditModal(false)} title="Edit Employee">
         <EmployeeForm initial={employee} companies={companies} onClose={() => setEditModal(false)} onSubmit={(data) => updateEmployee(employee.id, data)} />
       </Modal>
-      <Modal open={dedModal} onClose={() => setDedModal(false)} title={`Deduction — ${months.find((m) => m.key === month)?.label}`}>
+      <Modal open={dedModal} onClose={() => setDedModal(false)} title={`Deduction — ${monthLabel}`}>
         {dedModal && <DeductionForm initial={deduction} onClose={() => setDedModal(false)} onSubmit={(data) => setDeduction(employee.id, month, data.deduction)} />}
       </Modal>
       {correctionFor && (
@@ -273,6 +325,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               entityType: correctionFor.entityType,
               status: employeeDays.find((d) => d.day === correctionFor.day)?.status || "present",
               otHours: employeeDays.find((d) => d.day === correctionFor.day)?.otHours || 0,
+              lateMarks: employeeDays.find((d) => d.day === correctionFor.day)?.lateMarks || 0,
               note: employeeDays.find((d) => d.day === correctionFor.day)?.note || "",
             }}
             entries={correctionFor.entries || []}
@@ -283,7 +336,20 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       )}
 
       <ConfirmDialog open={!!confirmDeleteDay} title="Remove attendance entry?" message="The day will become unmarked again." onCancel={() => setConfirmDeleteDay(null)} onConfirm={() => { deleteAttendanceDay(confirmDeleteDay.id); setConfirmDeleteDay(null); }} />
-      <ConfirmDialog open={confirmDeleteEmp} title="Delete employee?" message={`This will permanently remove "${employee.name}" and all related records.`} onCancel={() => setConfirmDeleteEmp(false)} onConfirm={() => { setConfirmDeleteEmp(false); deleteEmployee(employee.id); back(); }} />
+      <ConfirmDialog
+        open={confirmArchiveEmp}
+        danger={false}
+        title="Archive employee?"
+        message={`"${employee.name}" will be frozen and removed from every normal screen. You can restore them from the Archive tile at any time.`}
+        onCancel={() => setConfirmArchiveEmp(false)}
+        onConfirm={() => { setConfirmArchiveEmp(false); archiveEmployee(employee.id); back(); }}
+      />
+      <PasswordConfirmDialog
+        open={confirmDeleteEmp}
+        name={employee.name}
+        onCancel={() => setConfirmDeleteEmp(false)}
+        onConfirm={() => { setConfirmDeleteEmp(false); deleteEmployee(employee.id); back(); }}
+      />
       <ConfirmDialog
         open={!!confirmDeleteItem}
         title={confirmDeleteItem?.type === "advance" ? "Delete advance?" : "Delete payment?"}
