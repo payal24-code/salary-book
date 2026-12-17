@@ -47,20 +47,20 @@ export default function TeamPage({ ctx }) {
           disabled={companies.length === 0}
           className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-200 disabled:opacity-50"
         >
-          <Icon name="plus" size={16} /> Invite Operator
+          <Icon name="plus" size={16} /> Add Operator
         </button>
       </div>
 
       {companies.length === 0 && (
-        <p className="text-sm text-amber-700 bg-amber-50 rounded-lg px-4 py-2.5">Add a company first before inviting an operator for it.</p>
+        <p className="text-sm text-amber-700 bg-amber-50 rounded-lg px-4 py-2.5">Add a company first before adding an operator for it.</p>
       )}
 
       {loading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
 
       {!loading && operators.length === 0 && (
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10 text-center">
-          <p className="text-sm text-slate-500 mb-1">No operators invited yet.</p>
-          <p className="text-xs text-slate-400">Invite someone to let them mark attendance and record advances for one of your companies, without seeing anything else.</p>
+          <p className="text-sm text-slate-500 mb-1">No operators added yet.</p>
+          <p className="text-xs text-slate-400">Add an operator to let them mark attendance and record advances for one of your companies, without seeing anything else. Their password is 11223344.</p>
         </div>
       )}
 
@@ -99,7 +99,7 @@ export default function TeamPage({ ctx }) {
         <InviteModal
           companies={companies}
           onClose={() => setInviteOpen(false)}
-          onInvited={() => { setInviteOpen(false); showToast("Operator invited — they'll get an email to set their password."); load(); }}
+          onAdded={() => { setInviteOpen(false); showToast("Operator added — log in with password 11223344."); load(); }}
         />
       )}
 
@@ -121,7 +121,7 @@ function PermissionToggle({ label, value, onChange }) {
   );
 }
 
-function InviteModal({ companies, onClose, onInvited }) {
+function InviteModal({ companies, onClose, onAdded }) {
   const [companyId, setCompanyId] = useState(companies[0]?.id || "");
   const [email, setEmail] = useState("");
   const [canMarkAttendance, setCanMarkAttendance] = useState(true);
@@ -147,9 +147,9 @@ function InviteModal({ companies, onClose, onInvited }) {
       });
       if (fnError) throw fnError;
       if (data?.error) throw new Error(data.error);
-      onInvited();
+      onAdded();
     } catch (err) {
-      setError(err.message || "Could not send invite.");
+      setError(err.message || "Could not add operator.");
     } finally {
       setSending(false);
     }
@@ -159,7 +159,7 @@ function InviteModal({ companies, onClose, onInvited }) {
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
       <div className="bg-white w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl shadow-xl p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold text-slate-800">Invite Operator</h3>
+          <h3 className="text-base font-semibold text-slate-800">Add Operator</h3>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400"><Icon name="x" size={18} /></button>
         </div>
 
@@ -170,7 +170,7 @@ function InviteModal({ companies, onClose, onInvited }) {
           </select>
         </label>
         <label className="block mb-3">
-          <span className="block text-xs font-medium text-slate-500 mb-1.5">Operator's email</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1.5">Operator email</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="factory@example.com" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
         </label>
 
@@ -179,8 +179,11 @@ function InviteModal({ companies, onClose, onInvited }) {
           <PermissionToggle label="Add advances" value={canAddAdvances} onChange={() => setCanAddAdvances((v) => !v)} />
         </div>
 
-        <p className="text-xs text-slate-400 mb-4">
+        <p className="text-xs text-slate-400 mb-2">
           They'll be locked to this one company only, and can never see your other companies or any other data.
+        </p>
+        <p className="text-xs text-indigo-700 bg-indigo-50 rounded-lg px-3 py-2 mb-4">
+          No email is sent. Give them this password: <span className="font-semibold">11223344</span>. They cannot change or reset it.
         </p>
 
         {error && <p className="text-xs text-rose-600 mb-4">{error}</p>}
@@ -188,7 +191,7 @@ function InviteModal({ companies, onClose, onInvited }) {
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm text-slate-700">Cancel</button>
           <button onClick={submit} disabled={sending} className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-50">
-            {sending ? "Sending…" : "Send Invite"}
+            {sending ? "Adding…" : "Add Operator"}
           </button>
         </div>
       </div>

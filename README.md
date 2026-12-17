@@ -68,7 +68,8 @@ This update adds the features deferred in Phase 1:
 
 Run them in this order: `schema.sql` → `admin-migration.sql` →
 `operator-migration.sql` → `phase2-migration.sql` → `phase2-fixes-migration.sql`
-→ `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`.
+→ `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`
+→ `phase5-owner-code.sql` → `phase6-operator-direct-access.sql`.
 
 Phase 3 adds late marks, per-company attendance cycles, the owner attendance
 sheet, cycle-aware reports/locks, and operator wage isolation. Operators read
@@ -81,12 +82,25 @@ unused balance stays on the employee for later cycles. Archived employees are
 frozen and hidden from every normal screen until restored from **Archive**.
 Permanent delete requires the owner's password and recommends archiving first.
 
+Phase 5 removes the company prefix and per-employee typed IDs. There is one
+code per owner account (at least 4 letters/numbers), set on **Companies →
+Employee ID code**. Every employee of that owner is numbered `CODE-001`,
+`CODE-002`, … across all companies; changing the owner code renumbers them in
+the same order.
+
+Phase 6 replaces the operator invite email with direct creation. The owner
+just enters an email in **Team → Add Operator**; the login is created
+immediately with password `11223344`, no email and no signup step. Operators
+cannot change or reset that password (enforced in the database); the owner's
+own forgot-password flow is unchanged. The `invite-operator` Edge Function
+must be redeployed after pulling this code.
+
 ### Testing checklist
 
-1. As owner, add an employee with a custom ID (e.g. `LABOUR-12`) and confirm it
-   is saved exactly as typed. Add another with the ID left blank and confirm a
-   `PREFIX-001`-style ID is generated. Change the company prefix and confirm
-   the custom ID stays unchanged.
+1. On **Companies**, set an owner code (e.g. `SBDI`) and confirm every employee
+   gets `SBDI-001`, `SBDI-002`, … even across different companies. Change the
+   code to `FARM` and confirm all employees are renumbered in created order.
+   Confirm there is no company prefix field and no per-employee ID field.
 2. Open an employee → **Daily Attendance**; mark a few days and confirm the
    monthly totals, Overview and Reports all update.
 3. Add a company holiday in **Calendar & Locks**; confirm it shows as `H` in
@@ -128,6 +142,14 @@ Permanent delete requires the owner's password and recommends archiving first.
 18. Choose delete for an employee and confirm a password prompt appears with an
     archive recommendation. Cancel with the wrong password, then archive
     instead and confirm no history was lost.
+19. In **Team**, add an operator by email only and confirm no email is sent.
+    Log in as that operator with `11223344` and confirm they see only their
+    assigned company.
+20. Confirm the operator has no **Forgot password?** link; if a reset link was
+    already sent, confirm setting a new password is rejected. Confirm the owner
+    can still use **Forgot password?** normally.
+21. Redeploy the `invite-operator` Edge Function after pulling this code:
+    `supabase functions deploy invite-operator`.
 
 ---
 
@@ -137,6 +159,9 @@ This adds a second, restricted login type ("Operator") that an owner can
 invite for any one of their companies. An operator can only mark attendance
 and record advances for that single company's employees — nothing else,
 enforced by the database itself, not just hidden in the interface.
+
+> Phase 6 later replaced the invite-email/password-setup step with direct
+> creation at a fixed password (`11223344`). See the deployment notes above.
 
 **What Phase 1 did NOT include** (all of it is now added by Phase 2 above):
 daily per-day attendance records, the 7-day auto-absent rule, holiday calendar
@@ -179,6 +204,7 @@ Push this folder to your GitHub repo as usual; Vercel auto-deploys.
 - The invited operator gets Supabase's standard invite email, sets their
   own password, and on login sees a single-page view of just their
   company's employees — nothing else in the app.
+  (Phase 6 replaces this with direct creation — see above.)
 - The owner's own access is completely unchanged and always has full control.
 
 ### Testing checklist before telling anyone about this

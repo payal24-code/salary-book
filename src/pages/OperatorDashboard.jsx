@@ -42,7 +42,7 @@ export default function OperatorDashboard() {
     setError("");
 
     const coRes = await supabase.from("companies")
-      .select("id, name, location, code_prefix, custom_cycle, cycle_start_day, cycle_end_day, cycle_end_offset")
+      .select("id, name, location, custom_cycle, cycle_start_day, cycle_end_day, cycle_end_offset")
       .eq("id", operatorInfo.company_id).single();
     if (coRes.error) {
       setError(coRes.error.message);
@@ -54,7 +54,6 @@ export default function OperatorDashboard() {
       id: co.id,
       name: co.name,
       location: co.location || "",
-      codePrefix: co.code_prefix || "",
       customCycle: !!co.custom_cycle,
       cycleStartDay: co.cycle_start_day || 1,
       cycleEndDay: co.cycle_end_day || 1,

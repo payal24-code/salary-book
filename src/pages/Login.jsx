@@ -8,6 +8,19 @@ export default function Login() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
+  const [isOperatorEmail, setIsOperatorEmail] = useState(false);
+
+  // Operator accounts get a fixed password from their owner. Hide the reset
+  // link and refuse reset requests for those emails; owners are unaffected.
+  const checkOperatorEmail = async (value = email) => {
+    const clean = String(value || "").trim().toLowerCase();
+    if (!clean || !clean.includes("@")) { setIsOperatorEmail(false); return false; }
+    const { data, error: rpcError } = await supabase.rpc("is_operator_email", { p_email: clean });
+    if (rpcError) { console.error(rpcError); return false; }
+    const found = !!data;
+    setIsOperatorEmail(found);
+    return found;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -23,6 +36,10 @@ export default function Login() {
         if (error) throw error;
         setInfo("Account created. Check your email to confirm, then log in.");
       } else if (mode === "forgot") {
+        if (await checkOperatorEmail()) {
+          setError("Operator accounts use a fixed password. Ask your owner for access.");
+          return;
+        }
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: window.location.origin,
         });
@@ -64,6 +81,7 @@ export default function Login() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => checkOperatorEmail()}
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400"
               placeholder="you@example.com"
             />
@@ -84,7 +102,7 @@ export default function Login() {
             </label>
           )}
 
-          {mode === "login" && (
+          {mode === "login" && !isOperatorEmail && (
             <button
               type="button"
               onClick={() => { setMode("forgot"); setError(""); setInfo(""); }}

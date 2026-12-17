@@ -1,16 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
-import { Button, Badge, Modal, ConfirmDialog } from "../components/UI";
+import { Button, Badge, Modal, ConfirmDialog, TextInput } from "../components/UI";
 import { CompanyForm } from "../components/Forms";
 import { inr } from "../lib/utils";
 
 export default function CompaniesPage({ ctx }) {
-  const { companies, employees, addCompany, updateCompany, deleteCompany, outstandingFor, activeCycleForCompany } = ctx;
+  const { ownerCode, setOwnerCode, companies, employees, addCompany, updateCompany, deleteCompany, outstandingFor, activeCycleForCompany } = ctx;
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [codeDraft, setCodeDraft] = useState(ownerCode || "");
+  const [codeError, setCodeError] = useState("");
   const formOpen = addOpen || !!editing;
   const closeForm = () => { setAddOpen(false); setEditing(null); };
+
+  useEffect(() => { setCodeDraft(ownerCode || ""); }, [ownerCode]);
+
+  const saveCode = async () => {
+    const clean = codeDraft.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean && clean.length < 4) return setCodeError("Use at least 4 letters or numbers.");
+    setCodeError("");
+    await setOwnerCode(clean);
+  };
 
   return (
     <div className="space-y-6">
@@ -20,6 +31,26 @@ export default function CompaniesPage({ ctx }) {
           <p className="text-sm text-slate-400 mt-0.5">{companies.length} companies registered</p>
         </div>
         <Button onClick={() => setAddOpen(true)}><Icon name="plus" size={16} /> Add Company</Button>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">Employee ID code</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              One code for your account. Every employee gets <span className="font-medium text-slate-500">CODE-001, CODE-002…</span> across all your companies. At least 4 letters or numbers.
+            </p>
+          </div>
+          {ownerCode && <Badge tone="indigo">{ownerCode}-</Badge>}
+        </div>
+        <div className="flex items-start gap-2 mt-3 max-w-sm">
+          <div className="flex-1">
+            <TextInput value={codeDraft} onChange={(e) => { setCodeDraft(e.target.value.toUpperCase()); setCodeError(""); }} placeholder="e.g. SBDI" maxLength={10} />
+            {codeError && <p className="text-xs text-rose-600 mt-1">{codeError}</p>}
+          </div>
+          <Button onClick={saveCode}>Save</Button>
+        </div>
+        <p className="text-xs text-slate-400 mt-2">Changing this code renumbers all your employees in the same order.</p>
       </div>
 
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -40,7 +71,6 @@ export default function CompaniesPage({ ctx }) {
               <p className="text-xs text-slate-400 mt-0.5">{c.location}</p>
               <div className="flex gap-1.5 flex-wrap mt-2">
                 {c.type && <Badge tone="indigo">{c.type}</Badge>}
-                {c.codePrefix && <Badge tone="slate">IDs: {c.codePrefix}-</Badge>}
                 {c.customCycle && <Badge tone="indigo">Cycle {c.cycleStartDay}→{c.cycleEndDay}{c.cycleEndOffset ? " +1mo" : ""}</Badge>}
               </div>
               <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-100">
