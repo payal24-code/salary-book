@@ -34,7 +34,7 @@ export default function ActivityPage({ ctx }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-800">Activity Log</h1>
+        <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Activity Log</h1>
         <p className="text-sm text-slate-400 mt-0.5">Who changed what, across your account</p>
       </div>
 
@@ -43,19 +43,19 @@ export default function ActivityPage({ ctx }) {
         {companies.map((c) => <FilterChip key={c.id} active={companyId === c.id} onClick={() => setCompanyId(c.id)}>{c.name}</FilterChip>)}
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
         {filtered.length === 0 ? (
           <p className="text-sm text-slate-400 text-center py-12">No activity recorded yet.</p>
         ) : (
-          <div className="divide-y divide-slate-50">
+          <div className="divide-y divide-slate-50 dark:divide-slate-800">
             {filtered.map((a) => (
               <div key={a.id} className="flex items-start gap-3 px-5 py-3.5">
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${a.action === "deleted" ? "bg-rose-50 text-rose-600" : a.action === "created" ? "bg-emerald-50 text-emerald-600" : "bg-indigo-50 text-indigo-600"}`}>
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${a.action === "deleted" ? "bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400" : a.action === "created" ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400" : "bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"}`}>
                   <Icon name={a.action === "deleted" ? "trash" : a.action === "created" ? "plus" : "edit"} size={14} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-sm text-slate-700">
+                    <p className="text-sm text-slate-700 dark:text-slate-200">
                       <span className="font-medium">{a.actorEmail || "System"}</span>
                       {" "}{a.action}{" "}
                       <span className="font-medium">{nameFor(a)}</span>

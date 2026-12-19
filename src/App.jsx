@@ -4,6 +4,7 @@ import { useSalaryData } from "./lib/dataStore";
 import { getRecentMonths, currentMonthKey } from "./lib/utils";
 import { cycleDateRange, cycleKeyForDate, todayISO } from "./lib/attendance";
 import Icon from "./components/Icon";
+import ThemeSelector from "./components/ThemeSelector";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
@@ -165,37 +166,37 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex">
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white border-r border-slate-100 sticky top-0 h-screen">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex">
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-100 dark:border-slate-800 sticky top-0 h-screen">
         <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} />
       </aside>
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-64 bg-white shadow-xl">
+          <aside className="absolute left-0 top-0 h-full w-64 bg-white dark:bg-slate-900 shadow-xl">
             <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} />
           </aside>
         </div>
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-100">
+        <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3 px-4 sm:px-6 h-16">
-            <button className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-500" onClick={() => setSidebarOpen(true)}>
+            <button className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400" onClick={() => setSidebarOpen(true)}>
               <Icon name="menu" size={20} />
             </button>
             <div className="relative flex-1 max-w-md">
               <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="search" size={16} /></div>
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employees..." className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white transition-colors" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employees..." className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white dark:focus:bg-slate-900 transition-colors" />
               {searchResults.length > 0 && (
-                <div className="absolute mt-1.5 w-full bg-white rounded-xl shadow-lg border border-slate-100 overflow-hidden z-40">
+                <div className="absolute mt-1.5 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-100 dark:border-slate-800 overflow-hidden z-40">
                   {searchResults.map((e) => {
                     const co = data.companies.find((c) => c.id === e.companyId);
                     return (
-                      <button key={e.id} onClick={() => { goEmployee(e.id); setSearch(""); }} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 text-left">
+                      <button key={e.id} onClick={() => { goEmployee(e.id); setSearch(""); }} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-950 text-left">
                         <div>
-                          <p className="text-sm font-medium text-slate-700">{e.name}</p>
+                          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{e.name}</p>
                           <p className="text-xs text-slate-400">{[e.code, co?.name].filter(Boolean).join(" · ")}</p>
                         </div>
                         <Icon name="chevronRight" size={14} className="text-slate-300" />
@@ -244,10 +245,10 @@ function AppShell() {
 function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-100">
+      <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-100 dark:border-slate-800">
         <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 font-bold text-sm">₹</div>
         <div className="leading-tight">
-          <p className="text-sm font-bold text-slate-800">Salary Calci</p>
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Salary Calci</p>
           <p className="text-[11px] text-slate-400">Wage management</p>
         </div>
       </div>
@@ -255,24 +256,28 @@ function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
         {NAV.map((item) => {
           const active = page === item.key || (page === "employeeDetail" && item.key === "employees");
           return (
-            <button key={item.key} onClick={() => navigate(item.key)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"}`}>
+            <button key={item.key} onClick={() => navigate(item.key)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? "bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300" : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-950 hover:text-slate-700 dark:hover:text-slate-200"}`}>
               <Icon name={item.icon} size={18} />
               {item.label}
             </button>
           );
         })}
         {isAdmin && (
-          <button onClick={() => navigate("admin")} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors mt-2 pt-3 border-t border-slate-100 ${page === "admin" ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"}`}>
+          <button onClick={() => navigate("admin")} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors mt-2 pt-3 border-t border-slate-100 dark:border-slate-800 ${page === "admin" ? "bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300" : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-950 hover:text-slate-700 dark:hover:text-slate-200"}`}>
             <Icon name="shield" size={18} />
             Admin
           </button>
         )}
       </nav>
       <div className="p-3 space-y-2">
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-          <p className="text-xs text-slate-500 truncate">{userEmail}</p>
+        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{userEmail}</p>
         </div>
-        <button onClick={onSignOut} className="w-full flex items-center gap-2 text-xs text-slate-500 hover:text-slate-700 hover:bg-slate-50 rounded-lg px-3 py-2 text-left transition-colors">
+        <div className="px-1 pb-1">
+          <p className="text-[11px] text-slate-400 mb-1.5">Appearance</p>
+          <ThemeSelector />
+        </div>
+        <button onClick={onSignOut} className="w-full flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-950 rounded-lg px-3 py-2 text-left transition-colors">
           <Icon name="logout" size={14} /> Sign out
         </button>
       </div>

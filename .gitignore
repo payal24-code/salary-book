@@ -1,4 +1,18 @@
 node_modules
 dist
+dist-operator
 .env
 .env.local
+.keys/
+
+# Capacitor / Android build artefacts (native source is committed)
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/keystore.properties
+android/app/release
+android/.idea
+android/*.iml
+*.keystore
+*.jks

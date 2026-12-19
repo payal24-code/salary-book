@@ -1,5 +1,132 @@
 # Salary Calci — SaaS edition
 
+## Operator APK, self-hosted OTA, themes & cycle labels (Phase 8)
+
+The operator APK is a **second entry point** into the same app — same Supabase
+project, same auth, same tables, same RLS policies, same components. It is not a
+replacement app and does not create a second database. Owner credentials are
+rejected inside the APK; only accounts with a row in `operators` can log in, and
+they see only their assigned company. The owner web app at `/` is unchanged.
+
+### One-time Supabase setup
+
+1. In **SQL Editor → New query**, run `supabase/phase8-operator-ota.sql` **after**
+   phases 1–7 (full order below). It only creates new objects: the `app_updates`
+   registry and a private `operator-app-updates` Storage bucket. No existing
+   table, row or policy is modified.
+2. Deploy the update endpoint from the repository root (the path matters):
+
+   ```bash
+   supabase functions deploy app-updates
+   ```
+
+   This function verifies the caller's Supabase session, checks that the account
+   is an active operator, and returns a short-lived signed download URL plus the
+   SHA-256 and signature. Nobody can list or read the private bucket directly.
+3. Reload the schema cache if the Table Editor does not show `app_updates`.
+
+### Environment variables
+
+Copy `.env.example` to `.env` and fill in (used by both Vite builds):
+
+- `VITE_SUPABASE_URL` — your project URL.
+- `VITE_SUPABASE_ANON_KEY` — the publishable/anon key.
+
+Publishing OTA updates additionally needs, **in your shell only, never in the
+APK or the web bundle**:
+
+- `SUPABASE_URL` — same project URL.
+- `SUPABASE_SERVICE_ROLE_KEY` — server-side only; bypasses RLS to write the
+  registry and upload the bundle.
+- `OTA_SIGNING_KEY` — optional alternative to `.keys/ota-private.pem`.
+
+Generate the signing keypair once with `npm run ota:keys`. The private key stays
+in `.keys/ota-private.pem` (gitignored, mode 600) — back it up securely. Paste
+the printed public key into `src/lib/otaPublicKey.js` **before** building the
+APK, because that public key is compiled into the app. Losing the private key
+means you can no longer sign updates for that APK.
+
+### Building and sideloading the APK
+
+Prerequisites: Android Studio with an Android SDK, and a JDK supported by
+Gradle 9 / Android Gradle Plugin 9 (JDK 21 recommended). Google's Android Studio
+setup guide covers installation; no paid OTA service or Play Store account is
+needed.
+
+```bash
+npm install
+npm run cap:sync        # builds dist-operator and syncs it into android/
+```
+
+Then in Android Studio:
+
+1. Open the **android/** folder as a project.
+2. First time only: **Build → Generate Signed Bundle / APK → APK** and create a
+   keystore. Keep the keystore and its passwords safe — later updates must be
+   signed with the same key for Android to overwrite the installed app. For
+   command-line signing instead, create `android/keystore.properties` (gitignored)
+   with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+3. Build a **release** APK. Output: `android/app/release/app-release.apk`.
+4. Copy the APK to the Android phone, enable **Install unknown apps** for the
+   file manager/browser, and install it. Open **Salary Calci Operator** and log
+   in with an operator email and password.
+
+`npm run cap:sync` must be rerun after any native change (see table below). A
+plain web change does **not** need a new APK — publish an OTA update instead.
+
+### Publishing an OTA web update (no APK reinstall)
+
+Web assets (React, CSS, JS, display labels, theme behaviour) are zipped, signed
+and uploaded to your own Supabase Storage bucket:
+
+```bash
+npm run build:operator
+SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY \
+npm run ota:publish -- 1.0.1 --notes "Fix calendar labels"
+```
+
+Options: `--notes "text"`, `--mandatory`, `--min-native-build N`,
+`--channel production`. Versions must be `major.minor.patch`. **Always use a new,
+higher version for every publish** — devices that already have a bundle with
+that version will not re-download it. Publishing deactivates the previous bundle
+for that channel and activates the new one.
+The app checks for updates on launch, on resume, and every 15 minutes while
+open. It refuses a bundle whose ECDSA signature or SHA-256 is wrong, defers the
+check while an attendance/advance/correction write is in flight, and normally
+stages the bundle to apply on the **next launch** (mandatory updates apply
+immediately once no write is pending). If a new bundle crashes before it calls
+`notifyAppReady()`, the plugin automatically rolls back to the last good
+bundle. To roll back manually, rebuild from the previous commit and publish it
+under a **higher** version number.
+
+### What needs a new APK, an OTA update, or a backend deploy
+
+| Change | How to ship |
+| --- | --- |
+| React screens, CSS, icons used in the web UI, theme behaviour, cycle display labels, reports/exports | OTA web update — no APK reinstall |
+| `app_updates` rows, notes, mandatory flag, bundle version | `npm run ota:publish` |
+| App name, `appId`/package, launcher icon, splash, Capacitor config, native plugins/permissions, Gradle/signing, `minSdk`, OTA public key, `versionCode`/`NATIVE_BUILD` | New signed APK via `npm run cap:sync` + Android Studio |
+| SQL migrations, RLS policies, Edge Functions (`invite-operator`, `app-updates`) | Supabase deploy — neither OTA nor APK |
+
+If a web bundle requires a native feature that older APKs do not have, publish
+it with `--min-native-build N`, bump `NATIVE_BUILD` in `src/lib/otaConfig.js`
+and `versionCode` in `android/app/build.gradle` together, and release that APK.
+Older APKs will simply keep their current bundle until updated.
+
+### Theme and cycle naming
+
+Theme defaults to **System** (follows the OS/browser live) on both the web app
+and the APK, with an optional System / Light / Dark selector in the owner
+sidebar and the operator header. The Android status bar follows the same
+resolved theme. Contrast and the existing indigo identity are preserved.
+
+Cycles are still **stored** under their start-month key (e.g. `2026-12`), but
+every label shown in the web app and in PDF/Excel reports uses the **ending**
+month (e.g. `January 2027`). Historical keys and records never move.
+
+---
+
 ## Deploying this update (Phase 2 — daily attendance, calendar, locks & audit)
 
 This update adds the features deferred in Phase 1:
@@ -70,7 +197,8 @@ Run them in this order: `schema.sql` → `admin-migration.sql` →
 `operator-migration.sql` → `phase2-migration.sql` → `phase2-fixes-migration.sql`
 → `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`
 → `phase5-owner-code.sql` → `phase6-operator-direct-access.sql`
-→ `phase7-transfer-employee.sql`.
+→ `phase7-transfer-employee.sql` → `phase8-operator-ota.sql` (only when
+setting up the operator APK's self-hosted OTA).
 
 Phase 3 adds late marks, per-company attendance cycles, the owner attendance
 sheet, cycle-aware reports/locks, and operator wage isolation. Operators read

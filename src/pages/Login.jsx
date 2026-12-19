@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabaseClient";
+import ThemeSelector from "../components/ThemeSelector";
 
-export default function Login() {
+export default function Login({ operatorOnly = false }) {
   const [mode, setMode] = useState("login"); // "login" | "signup" | "forgot"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,87 +55,91 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">₹</div>
-          <div>
-            <p className="text-sm font-bold text-slate-800">Salary Calci</p>
-            <p className="text-[11px] text-slate-400">Wage management</p>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-6">
+        <div className="flex items-start justify-between gap-2 mb-6">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">₹</div>
+            <div>
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Salary Calci {operatorOnly ? "Operator" : ""}</p>
+              <p className="text-[11px] text-slate-400">{operatorOnly ? "Attendance & advances" : "Wage management"}</p>
+            </div>
           </div>
+          <ThemeSelector compact />
         </div>
 
-        <h1 className="text-lg font-bold text-slate-800 mb-1">
-          {mode === "login" ? "Log in" : mode === "signup" ? "Create an account" : "Reset your password"}
+        <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1">
+          {operatorOnly ? "Operator sign in" : mode === "login" ? "Log in" : mode === "signup" ? "Create an account" : "Reset your password"}
         </h1>
         <p className="text-sm text-slate-400 mb-5">
-          {mode === "login" && "Welcome back — enter your details below."}
-          {mode === "signup" && "Start managing payroll for your companies."}
-          {mode === "forgot" && "Enter your account email and we'll send you a link to set a new password."}
+          {operatorOnly && "Use the operator account provided by your owner."}
+          {!operatorOnly && mode === "login" && "Welcome back — enter your details below."}
+          {!operatorOnly && mode === "signup" && "Start managing payroll for your companies."}
+          {!operatorOnly && mode === "forgot" && "Enter your account email and we'll send you a link to set a new password."}
         </p>
 
         <form onSubmit={handleSubmit}>
           <label className="block mb-4">
-            <span className="block text-xs font-medium text-slate-500 mb-1.5">Email</span>
+            <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Email</span>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onBlur={() => checkOperatorEmail()}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600"
               placeholder="you@example.com"
             />
           </label>
 
           {mode !== "forgot" && (
             <label className="block mb-4">
-              <span className="block text-xs font-medium text-slate-500 mb-1.5">Password</span>
+              <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Password</span>
               <input
                 type="password"
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400"
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600"
                 placeholder="••••••••"
               />
             </label>
           )}
 
-          {mode === "login" && !isOperatorEmail && (
+          {!operatorOnly && mode === "login" && !isOperatorEmail && (
             <button
               type="button"
               onClick={() => { setMode("forgot"); setError(""); setInfo(""); }}
-              className="block text-xs text-indigo-600 hover:text-indigo-700 mb-4 -mt-2"
+              className="block text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 mb-4 -mt-2"
             >
               Forgot password?
             </button>
           )}
 
-          {error && <p className="text-xs text-rose-600 mb-4">{error}</p>}
-          {info && <p className="text-xs text-emerald-600 mb-4">{info}</p>}
+          {error && <p className="text-xs text-rose-600 dark:text-rose-400 mb-4">{error}</p>}
+          {info && <p className="text-xs text-emerald-600 dark:text-emerald-400 mb-4">{info}</p>}
 
           <button
             type="submit"
             disabled={loading}
             className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium py-2.5 transition-colors disabled:opacity-50"
           >
-            {loading ? "Please wait..." : mode === "login" ? "Log in" : mode === "signup" ? "Sign up" : "Send reset link"}
+            {loading ? "Please wait..." : operatorOnly ? "Sign in" : mode === "login" ? "Log in" : mode === "signup" ? "Sign up" : "Send reset link"}
           </button>
         </form>
 
-        {mode === "forgot" ? (
+        {operatorOnly ? null : mode === "forgot" ? (
           <button
             onClick={() => { setMode("login"); setError(""); setInfo(""); }}
-            className="w-full text-center text-xs text-slate-500 hover:text-slate-700 mt-4"
+            className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 mt-4"
           >
             Back to log in
           </button>
         ) : (
           <button
             onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); setInfo(""); }}
-            className="w-full text-center text-xs text-slate-500 hover:text-slate-700 mt-4"
+            className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 mt-4"
           >
             {mode === "login" ? "Don't have an account? Sign up" : "Already have an account? Log in"}
           </button>

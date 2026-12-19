@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
 import { currentMonthKey } from "../lib/utils";
-import { cycleDateRange, cycleKeyForDate, todayISO } from "../lib/attendance";
+import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
+import ThemeSelector from "../components/ThemeSelector";
+import UpdateBanner from "../components/UpdateBanner";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { Modal, Badge } from "../components/UI";
+import { beginOperation, endOperation } from "../lib/operationGuard";
 import { AdvanceForm, CorrectionRequestForm } from "../components/Forms";
 
 function addOneDay(date) {
@@ -97,26 +100,38 @@ export default function OperatorDashboard() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const saveAttendance = async (employeeId, day, { status, otHours, lateMarks, note }) => {
-    if (locked || !operatorInfo.can_mark_attendance) return;
-    const mark = status === "absent" ? "absent" : "present";
-    const { error: saveError } = await supabase.from("attendance_days").upsert({
-      owner_id: operatorInfo.owner_id,
-      company_id: operatorInfo.company_id,
-      employee_id: employeeId,
-      day,
-      status: mark,
-      ot_hours: mark === "present" ? Number(otHours) || 0 : 0,
-      late_marks: mark === "present" ? Math.max(0, Math.floor(Number(lateMarks) || 0)) : 0,
-      note: note || null,
-      entered_by: user.id,
-    }, { onConflict: "employee_id,day" });
-    if (saveError) { setError("Could not save attendance: " + saveError.message); return; }
-    showToast("Attendance saved");
-    load();
+  // Keep OTA from swapping the running bundle while a write is in flight.
+  const guarded = async (run) => {
+    beginOperation();
+    try {
+      await run();
+    } finally {
+      endOperation();
+    }
   };
 
-  const addAdvance = async (employeeId, { date, amount, note }) => {
+  const saveAttendance = async (employeeId, day, { status, otHours, lateMarks, note }) => {
+    if (locked || !operatorInfo.can_mark_attendance) return;
+    return guarded(async () => {
+      const mark = status === "absent" ? "absent" : "present";
+      const { error: saveError } = await supabase.from("attendance_days").upsert({
+        owner_id: operatorInfo.owner_id,
+        company_id: operatorInfo.company_id,
+        employee_id: employeeId,
+        day,
+        status: mark,
+        ot_hours: mark === "present" ? Number(otHours) || 0 : 0,
+        late_marks: mark === "present" ? Math.max(0, Math.floor(Number(lateMarks) || 0)) : 0,
+        note: note || null,
+        entered_by: user.id,
+      }, { onConflict: "employee_id,day" });
+      if (saveError) { setError("Could not save attendance: " + saveError.message); return; }
+      showToast("Attendance saved");
+      load();
+    });
+  };
+
+  const addAdvance = async (employeeId, { date, amount, note }) => guarded(async () => {
     const { error: advanceError } = await supabase.from("advances").insert({
       user_id: operatorInfo.owner_id,
       employee_id: employeeId,
@@ -129,9 +144,9 @@ export default function OperatorDashboard() {
     setAdvanceFor(null);
     showToast("Advance recorded");
     load();
-  };
+  });
 
-  const submitCorrection = async ({ employeeId, day, entityType, entityId, requestedValue, reason }) => {
+  const submitCorrection = async ({ employeeId, day, entityType, entityId, requestedValue, reason }) => guarded(async () => {
     const { error: correctionError } = await supabase.from("correction_requests").insert({
       owner_id: operatorInfo.owner_id,
       company_id: operatorInfo.company_id,
@@ -149,15 +164,15 @@ export default function OperatorDashboard() {
     setCorrectionFor(null);
     showToast("Correction request sent to the owner");
     load();
-  };
+  });
 
   if (operatorInfo.status === "suspended") {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950">
         <div className="max-w-sm text-center">
-          <p className="text-sm text-rose-600 font-medium mb-2">This login has been suspended.</p>
+          <p className="text-sm text-rose-600 dark:text-rose-400 font-medium mb-2">This login has been suspended.</p>
           <p className="text-xs text-slate-400 mb-5">Contact your company owner if you believe this is a mistake.</p>
-          <button onClick={signOut} className="text-sm text-indigo-600 hover:text-indigo-700">Sign out</button>
+          <button onClick={signOut} className="text-sm text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Sign out</button>
         </div>
       </div>
     );
@@ -169,36 +184,40 @@ export default function OperatorDashboard() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-100">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between px-4 sm:px-6 h-16 max-w-3xl mx-auto">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 font-bold text-sm">₹</div>
             <div className="leading-tight">
-              <p className="text-sm font-bold text-slate-800">{company?.name || "Loading…"}</p>
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{company?.name || "Loading…"}</p>
               <p className="text-[11px] text-slate-400">
-                Attendance · {cycleMonth} <span className="hidden sm:inline">({start} → {end})</span>
+                Attendance · {cycleDisplayMonth(company, cycleMonth)} <span className="hidden sm:inline">({start} → {end})</span>
               </p>
             </div>
           </div>
-          <button onClick={signOut} className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1">
-            <Icon name="logout" size={14} /> Sign out
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeSelector compact />
+            <button onClick={signOut} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center gap-1">
+              <Icon name="logout" size={14} /> <span className="hidden sm:inline">Sign out</span>
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
+        <UpdateBanner />
         {loading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
-        {error && <p className="text-sm text-rose-600 bg-rose-50 rounded-lg px-4 py-2.5">{error}</p>}
+        {error && <p className="text-sm text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-4 py-2.5">{error}</p>}
         {locked && (
-          <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-100 rounded-xl px-4 py-3">
-            <Icon name="lock" size={15} /> {cycleMonth} is locked by the owner. You can view records but cannot make changes.
+          <div className="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950 border border-rose-100 dark:border-rose-900 rounded-xl px-4 py-3">
+            <Icon name="lock" size={15} /> {cycleDisplayMonth(company, cycleMonth)} is locked by the owner. You can view records but cannot make changes.
           </div>
         )}
 
         {!loading && employees.length > 0 && (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="search" size={15} /></span>
                 <input
@@ -206,14 +225,14 @@ export default function OperatorDashboard() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search employees by name or ID…"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 focus:border-indigo-300 dark:focus:border-indigo-700"
                 />
               </div>
               <p className="text-[11px] text-slate-400 mt-2">
                 {filteredEmployees.length} of {employees.length} employees · tap a name to open or close its calendar
               </p>
             </div>
-            <div className="divide-y divide-slate-50">
+            <div className="divide-y divide-slate-50 dark:divide-slate-800">
               {filteredEmployees.map((e) => {
                 const expanded = expandedId === e.id;
                 const employeeDays = days.filter((d) => d.employee_id === e.id);
@@ -223,14 +242,14 @@ export default function OperatorDashboard() {
                     <button
                       onClick={() => setExpandedId(expanded ? null : e.id)}
                       aria-expanded={expanded}
-                      className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50"
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-950"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs font-semibold shrink-0">
                           {(e.name || "?").split(" ").map((n) => n[0]).slice(0, 2).join("")}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-800 truncate">{e.name}</p>
+                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{e.name}</p>
                           <p className="text-xs text-slate-400 truncate">{e.employee_code}</p>
                         </div>
                       </div>
@@ -238,14 +257,14 @@ export default function OperatorDashboard() {
                     </button>
 
                     {expanded && (
-                      <div className="px-4 pb-4 space-y-4 bg-slate-50/60">
+                      <div className="px-4 pb-4 space-y-4 bg-slate-50/60 dark:bg-slate-950/60">
                         <div className="flex justify-end gap-3 pt-1">
                           {operatorInfo.can_add_advances && (
-                            <button disabled={locked} onClick={() => setAdvanceFor(e)} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1 disabled:text-slate-300">
+                            <button disabled={locked} onClick={() => setAdvanceFor(e)} className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-medium flex items-center gap-1 disabled:text-slate-300">
                               <Icon name="plus" size={13} /> Advance
                             </button>
                           )}
-                          <button onClick={() => setCorrectionFor({ employee: e, entityType: "attendance", entries: employeeAdvances })} className="text-xs text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1">
+                          <button onClick={() => setCorrectionFor({ employee: e, entityType: "attendance", entries: employeeAdvances })} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-medium flex items-center gap-1">
                             <Icon name="flag" size={13} /> Request fix
                           </button>
                         </div>
@@ -287,12 +306,12 @@ export default function OperatorDashboard() {
         )}
 
         {requests.length > 0 && (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">Your correction requests</h3>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-5">
+            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">Your correction requests</h3>
             <div className="space-y-2">
               {requests.map((r) => (
                 <div key={r.id} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="text-slate-600 truncate">{r.entity_type} · {r.reason}</span>
+                  <span className="text-slate-600 dark:text-slate-300 truncate">{r.entity_type} · {r.reason}</span>
                   <Badge tone={r.status === "pending" ? "amber" : r.status === "approved" ? "green" : "rose"}>{r.status}</Badge>
                 </div>
               ))}

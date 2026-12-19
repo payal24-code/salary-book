@@ -5,7 +5,7 @@ import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
 import { MonthlyRecordForm, AdvanceForm, AdvanceDeductionForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { inr, fmtDate } from "../lib/utils";
-import { formatCycleRange, todayISO } from "../lib/attendance";
+import { cycleDisplayLabel, cycleDisplayMonth, todayISO } from "../lib/attendance";
 
 export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const {
@@ -49,8 +49,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
 
   const company = companies.find((c) => c.id === employee.companyId);
   const range = cycleForCompany(employee.companyId, month);
-  const cycleLabel = company?.customCycle ? formatCycleRange(company, month) : "";
-  const monthLabel = `${months.find((m) => m.key === month)?.label || month}${cycleLabel ? ` (${cycleLabel})` : ""}`;
+  const monthLabel = cycleDisplayLabel(company, month);
   const inRangeDate = (date) => (date < range.start ? range.start : date > range.end ? range.end : date);
   const { presentDays, otHours, lateMarks, basic, ot, gross, lateCharge, netPayable } = grossFor(employee.id, month);
   const monthAdvances = advancesForMonth(employee.id, month);
@@ -73,23 +72,23 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
 
   return (
     <div className="space-y-6">
-      <button onClick={back} className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700"><Icon name="arrowLeft" size={15} /> Back to Employees</button>
+      <button onClick={back} className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"><Icon name="arrowLeft" size={15} /> Back to Employees</button>
 
-      <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4 sm:justify-between">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4 sm:justify-between">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-base font-semibold">
+          <div className="w-12 h-12 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-base font-semibold">
             {employee.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-800">{employee.name}</h1>
+            <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100">{employee.name}</h1>
             <p className="text-sm text-slate-400">{[employee.code, company?.name].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="text-right"><p className="text-xs text-slate-400">Daily Wage</p><p className="text-sm font-semibold text-slate-700">{inr(employee.dailyWage)}</p></div>
-          <div className="text-right"><p className="text-xs text-slate-400">OT Rate</p><p className="text-sm font-semibold text-slate-700">{inr(employee.otRate)}/hr</p></div>
+          <div className="text-right"><p className="text-xs text-slate-400">Daily Wage</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(employee.dailyWage)}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-400">OT Rate</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(employee.otRate)}/hr</p></div>
           <div className="flex items-center gap-2">
-            <select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600">
+            <select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs text-slate-600 dark:text-slate-300">
               <option value="">Transfer to…</option>
               {companies.filter((c) => c.id !== employee.companyId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -103,9 +102,9 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         </div>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-slate-100 overflow-x-auto">
+      <div className="flex items-center gap-1 border-b border-slate-100 dark:border-slate-800 overflow-x-auto">
         {[{ key: "overview", label: "Overview" }, { key: "daily", label: "Daily Attendance" }, { key: "monthly", label: "Monthly Salary" }, { key: "advances", label: "Advances" }, { key: "payments", label: "Payments" }, { key: "history", label: "Monthly History" }].map((t) => (
-          <button key={t.key} onClick={() => setTab(t.key)} className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors ${tab === t.key ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-400 hover:text-slate-600"}`}>
+          <button key={t.key} onClick={() => setTab(t.key)} className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors ${tab === t.key ? "border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300" : "border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"}`}>
             {t.label}
           </button>
         ))}
@@ -116,7 +115,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           <Icon name="calendar" size={15} className="text-slate-400" />
           <span className="text-xs text-slate-400 mr-1">Viewing:</span>
           <div className="flex gap-1.5 flex-wrap">
-            {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{m.label}</FilterChip>)}
+            {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{cycleDisplayMonth(company, m.key)}</FilterChip>)}
           </div>
           <span className="text-[11px] text-slate-400">{range.start} → {range.end}</span>
         </div>
@@ -132,22 +131,22 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             <StatCard icon="receipt" label="Outstanding" value={inr(outstanding)} tone="rose" />
           </div>
           <div className="grid md:grid-cols-2 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">Salary Breakdown — {monthLabel}</h3>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">Salary Breakdown — {monthLabel}</h3>
               <div className="space-y-2.5 text-sm">
                 <Row label={`Basic Salary (${presentDays} days × ${inr(employee.dailyWage)})`} value={inr(basic)} />
                 <Row label={`Overtime (${otHours} hrs × ${inr(employee.otRate)})`} value={inr(ot)} />
-                <div className="border-t border-slate-100 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold /></div>
+                <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold /></div>
                 <Row label={`Late Marks (${lateMarks} × ${inr(employee.otRate)})`} value={"- " + inr(lateCharge)} tone="amber" />
                 <Row label="Salary After Late Marks" value={inr(netPayable)} />
                 <Row label="Other Deductions" value={"- " + inr(deduction)} tone="amber" />
                 <Row label="Advance Used This Cycle" value={"- " + inr(advApplied)} tone="amber" />
                 <Row label="Payments This Cycle" value={"- " + inr(payTotal)} tone="green" />
-                <div className="border-t border-slate-100 pt-2.5"><Row label="Outstanding Salary" value={inr(outstanding)} bold tone={outstanding > 0 ? "rose" : "green"} /></div>
+                <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5"><Row label="Outstanding Salary" value={inr(outstanding)} bold tone={outstanding > 0 ? "rose" : "green"} /></div>
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">All-time Summary</h3>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">All-time Summary</h3>
               <div className="space-y-2.5 text-sm">
                 <Row label="Advances Received (all cycles)" value={inr(totalAdvancesAll)} />
                 <Row label="Advance Used (all cycles)" value={inr(advAppliedAll)} />
@@ -163,10 +162,10 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       )}
 
       {tab === "daily" && (
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-5">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm space-y-5">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">Day-by-day attendance — {monthLabel}</h3>
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Day-by-day attendance — {monthLabel}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Monthly totals are calculated from these entries.</p>
             </div>
             {lock && <Badge tone="rose">Locked {lock.month}</Badge>}
@@ -184,30 +183,30 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             onDelete={(day) => setConfirmDeleteDay(day)}
             onRequestCorrection={(day) => setCorrectionFor({ day, entityType: "attendance" })}
           />
-          {lock && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">This month is locked. Unlock it from Calendar &amp; Month Locks to change attendance.</p>}
+          {lock && <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 rounded-lg px-3 py-2">This month is locked. Unlock it from Calendar &amp; Month Locks to change attendance.</p>}
         </div>
       )}
 
       {tab === "monthly" && (
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-5">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-700">{monthLabel} Attendance & Overtime</h3>
+            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{monthLabel} Attendance & Overtime</h3>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setDedModal(true)} disabled={!!lock}><Icon name="wallet" size={14} /> Deduction: {inr(deduction)}</Button>
               <Button onClick={() => setMonthModal(true)} disabled={!!lock || employeeDays.length > 0}><Icon name="edit" size={14} /> Update Record</Button>
             </div>
           </div>
-          {employeeDays.length > 0 && <p className="text-xs text-indigo-600 bg-indigo-50 rounded-lg px-3 py-2">This month has day-level records. Totals come from Daily Attendance — edit individual days there instead.</p>}
+          {employeeDays.length > 0 && <p className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950 rounded-lg px-3 py-2">This month has day-level records. Totals come from Daily Attendance — edit individual days there instead.</p>}
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Present Days</p><p className="text-2xl font-bold text-slate-800">{presentDays}</p></div>
-            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Overtime Hours</p><p className="text-2xl font-bold text-slate-800">{otHours}</p></div>
-            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Late Marks</p><p className="text-2xl font-bold text-rose-600">{lateMarks}</p></div>
-            <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-400 mb-1">Other Deductions</p><p className="text-2xl font-bold text-amber-600">{inr(deduction)}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-400 mb-1">Present Days</p><p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{presentDays}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-400 mb-1">Overtime Hours</p><p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{otHours}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-400 mb-1">Late Marks</p><p className="text-2xl font-bold text-rose-600 dark:text-rose-400">{lateMarks}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-400 mb-1">Other Deductions</p><p className="text-2xl font-bold text-amber-600 dark:text-amber-400">{inr(deduction)}</p></div>
           </div>
-          <div className="rounded-xl border border-slate-100 p-4 space-y-2.5 text-sm">
+          <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-4 space-y-2.5 text-sm">
             <Row label="Basic Salary = Present Days × Daily Wage" value={`${presentDays} × ${inr(employee.dailyWage)} = ${inr(basic)}`} />
             <Row label="Overtime Salary = OT Hours × OT Rate" value={`${otHours} × ${inr(employee.otRate)} = ${inr(ot)}`} />
-            <div className="border-t border-slate-100 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold tone="indigo" /></div>
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold tone="indigo" /></div>
             <Row label={`Late Mark Charge = ${lateMarks} × ${inr(employee.otRate)}`} value={"- " + inr(lateCharge)} tone="amber" />
             <Row label="Salary After Late Marks" value={inr(netPayable)} bold />
           </div>
@@ -215,11 +214,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       )}
 
       {tab === "advances" && (
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">Advances — {monthLabel}</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Added in this cycle: <span className="font-semibold text-amber-600">{inr(advTotal)}</span> · Used in salary this cycle: <span className="font-semibold text-amber-600">{inr(advApplied)}</span></p>
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Advances — {monthLabel}</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Added in this cycle: <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(advTotal)}</span> · Used in salary this cycle: <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(advApplied)}</span></p>
             </div>
             <div className="flex gap-2 flex-wrap">
               <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
@@ -228,10 +227,10 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             </div>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] text-slate-400">Received (all cycles)</p><p className="text-sm font-semibold text-slate-700">{inr(totalAdvancesAll)}</p></div>
-            <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] text-slate-400">Used in this cycle</p><p className="text-sm font-semibold text-amber-600">{inr(advApplied)}</p></div>
-            <div className="rounded-xl bg-slate-50 p-3"><p className="text-[11px] text-slate-400">Available this cycle</p><p className="text-sm font-semibold text-slate-700">{inr(advanceAvailable)}</p></div>
-            <div className="rounded-xl bg-amber-50 p-3"><p className="text-[11px] text-amber-600">Carried forward</p><p className="text-sm font-semibold text-amber-700">{inr(advanceBalance)}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Received (all cycles)</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(totalAdvancesAll)}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Used in this cycle</p><p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{inr(advApplied)}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Available this cycle</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(advanceAvailable)}</p></div>
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3"><p className="text-[11px] text-amber-600 dark:text-amber-400">Carried forward</p><p className="text-sm font-semibold text-amber-700 dark:text-amber-300">{inr(advanceBalance)}</p></div>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">Advances are no longer deducted just because of their date. Set how much to use in this cycle — for example, out of ₹50,000 received, using ₹20,000 leaves ₹30,000 for later cycles.</p>
           <ListTable rows={monthAdvances} empty="No advances added in this cycle." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "advance", id })} fmtDate={fmtDate} inr={inr} />
@@ -239,11 +238,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       )}
 
       {tab === "payments" && (
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700">Payment History — {monthLabel}</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Total paid this month: <span className="font-semibold text-emerald-600">{inr(payTotal)}</span></p>
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Payment History — {monthLabel}</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Total paid this month: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{inr(payTotal)}</span></p>
             </div>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "payment", entries: monthPayments })}><Icon name="flag" size={14} /> Request correction</Button>
@@ -255,11 +254,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       )}
 
       {tab === "history" && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+                <tr className="text-left text-xs text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <th className="px-5 py-3 font-medium">Month</th>
                   <th className="px-5 py-3 font-medium">Present Days</th>
                   <th className="px-5 py-3 font-medium">OT Hours</th>
@@ -279,16 +278,16 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                   const p = paymentsForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
                   const o = outstandingFor(employee.id, m.key);
                   return (
-                    <tr key={m.key} className="border-b border-slate-50 last:border-0">
-                      <td className="px-5 py-3.5 font-medium text-slate-700">{m.label}</td>
-                      <td className="px-5 py-3.5 text-slate-500">{g.presentDays}</td>
-                      <td className="px-5 py-3.5 text-slate-500">{g.otHours}</td>
-                      <td className="px-5 py-3.5 text-rose-600">{g.lateMarks}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{inr(g.gross)}</td>
-                      <td className="px-5 py-3.5 text-rose-600">{inr(g.lateCharge)}</td>
-                      <td className="px-5 py-3.5 text-amber-600">{inr(g.deduction)}</td>
-                      <td className="px-5 py-3.5 text-amber-600">{inr(a)}</td>
-                      <td className="px-5 py-3.5 text-emerald-600">{inr(p)}</td>
+                    <tr key={m.key} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
+                      <td className="px-5 py-3.5 font-medium text-slate-700 dark:text-slate-200">{cycleDisplayMonth(company, m.key)}</td>
+                      <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{g.presentDays}</td>
+                      <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{g.otHours}</td>
+                      <td className="px-5 py-3.5 text-rose-600 dark:text-rose-400">{g.lateMarks}</td>
+                      <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">{inr(g.gross)}</td>
+                      <td className="px-5 py-3.5 text-rose-600 dark:text-rose-400">{inr(g.lateCharge)}</td>
+                      <td className="px-5 py-3.5 text-amber-600 dark:text-amber-400">{inr(g.deduction)}</td>
+                      <td className="px-5 py-3.5 text-amber-600 dark:text-amber-400">{inr(a)}</td>
+                      <td className="px-5 py-3.5 text-emerald-600 dark:text-emerald-400">{inr(p)}</td>
                       <td className="px-5 py-3.5"><Badge tone={o > 0 ? "rose" : "green"}>{inr(o)}</Badge></td>
                     </tr>
                   );
@@ -296,7 +295,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 border-t border-slate-100">Only the advance used in a cycle is deducted here. Unused advance carries forward to later cycles.</p>
+          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">Only the advance used in a cycle is deducted here. Unused advance carries forward to later cycles.</p>
         </div>
       )}
 

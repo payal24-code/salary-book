@@ -67,18 +67,18 @@ export default function AttendanceGrid({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+        <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-emerald-500" /> Present {summary.presentDays}</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-rose-400" /> Absent {days.filter((d) => d.status === "absent").length}</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400" /> Holiday {holidayCount}</span>
           <span>OT {summary.otHours} hr</span>
-          <span className="text-rose-600">Late {summary.lateMarks}</span>
+          <span className="text-rose-600 dark:text-rose-400">Late {summary.lateMarks}</span>
         </div>
-        {locked && <span className="text-xs font-medium text-rose-600 bg-rose-50 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
+        {locked && <span className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
       </div>
 
       {flags.length > 0 && (
-        <div className="flex items-start gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">
+        <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 border border-amber-100 dark:border-amber-900 rounded-xl px-3 py-2.5">
           <Icon name="alert" size={15} className="mt-0.5 shrink-0" />
           <span>
             No attendance for {flags[0].count} consecutive eligible days ({flags[0].start} → {flags[0].end}).
@@ -94,12 +94,12 @@ export default function AttendanceGrid({
           const future = date > today;
           const editable = canEdit && !locked && !future;
           const tone = holiday
-            ? "bg-amber-50 text-amber-700 border-amber-200"
+            ? "bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
             : rec?.status === "present"
-              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+              ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
               : rec?.status === "absent"
-                ? "bg-rose-50 text-rose-700 border-rose-200"
-                : "bg-white text-slate-400 border-slate-200";
+                ? "bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700";
 
           return (
             <div key={date} className={`min-w-0 rounded-lg border p-1.5 sm:p-2 ${tone} ${editable && !holiday ? "cursor-pointer hover:brightness-95" : ""}`}>
@@ -143,14 +143,14 @@ export default function AttendanceGrid({
           <button
             type="button"
             onClick={() => setPickerDraft((d) => ({ ...d, status: "present" }))}
-            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "present" ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "present" ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950"}`}
           >
             Present
           </button>
           <button
             type="button"
             onClick={() => setPickerDraft((d) => ({ ...d, status: "absent", otHours: "", lateMarks: "" }))}
-            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "absent" ? "border-rose-300 bg-rose-50 text-rose-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            className={`rounded-xl border px-3 py-3 text-sm font-semibold ${pickerDraft.status === "absent" ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950"}`}
           >
             Absent
           </button>
@@ -158,7 +158,7 @@ export default function AttendanceGrid({
 
         <div className="grid grid-cols-2 gap-3 mb-2">
           <label className="block">
-            <span className="block text-xs font-medium text-slate-500 mb-1.5">OT hours</span>
+            <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">OT hours</span>
             <input
               type="number"
               min="0"
@@ -167,11 +167,11 @@ export default function AttendanceGrid({
               value={pickerDraft.status === "present" ? pickerDraft.otHours : ""}
               onChange={(e) => setPickerDraft((d) => ({ ...d, otHours: e.target.value }))}
               placeholder="0"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 disabled:bg-slate-50 disabled:text-slate-400"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600 disabled:bg-slate-50 dark:disabled:bg-slate-950 disabled:text-slate-400"
             />
           </label>
           <label className="block">
-            <span className="block text-xs font-medium text-slate-500 mb-1.5">Late marks</span>
+            <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Late marks</span>
             <input
               type="number"
               min="0"
@@ -180,7 +180,7 @@ export default function AttendanceGrid({
               value={pickerDraft.status === "present" ? pickerDraft.lateMarks : ""}
               onChange={(e) => setPickerDraft((d) => ({ ...d, lateMarks: e.target.value }))}
               placeholder="0"
-              className="w-full rounded-lg border border-rose-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-400 disabled:bg-slate-50 disabled:text-slate-400"
+              className="w-full rounded-lg border border-rose-200 dark:border-rose-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-400 dark:focus:border-rose-600 disabled:bg-slate-50 dark:disabled:bg-slate-950 disabled:text-slate-400"
             />
           </label>
         </div>
@@ -189,7 +189,7 @@ export default function AttendanceGrid({
         </p>
 
         {onDelete && pickerRec && (
-          <button type="button" onClick={clearDay} className="mb-4 w-full text-xs text-rose-600 hover:text-rose-700">Clear this entry</button>
+          <button type="button" onClick={clearDay} className="mb-4 w-full text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300">Clear this entry</button>
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setPickerDay(null)}>Cancel</Button>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Icon from "../components/Icon";
 import { Badge, Button, FilterChip, StatCard } from "../components/UI";
 import { inr } from "../lib/utils";
-import { formatCycleRange } from "../lib/attendance";
+import { cycleDisplayLabel, cycleDisplayMonth, formatCycleRange } from "../lib/attendance";
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
 import { downloadAttendanceSheet } from "../lib/excel";
 
@@ -18,8 +18,9 @@ export default function AttendanceSheetPage({ ctx }) {
   }, [companyId, activeCycleForCompany]);
 
   const company = companies.find((c) => c.id === companyId);
-  const calendarLabel = months.find((m) => m.key === month)?.label || month;
-  const monthLabel = company?.customCycle ? `${calendarLabel} (${formatCycleRange(company, month)})` : calendarLabel;
+  const labelCompany = company || companies[0];
+  const calendarLabel = cycleDisplayMonth(labelCompany, month);
+  const monthLabel = cycleDisplayLabel(labelCompany, month);
   const range = company ? cycleForCompany(company.id, month) : null;
   const lock = companyId === "all" ? null : monthLockFor(companyId, month);
   const workerOptions = companyId === "all" ? employees : employees.filter((e) => e.companyId === companyId);
@@ -52,7 +53,7 @@ export default function AttendanceSheetPage({ ctx }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Attendance Sheet</h1>
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Attendance Sheet</h1>
           <p className="text-sm text-slate-400 mt-0.5">Owner view of daily attendance, OT, late marks and wages earned</p>
         </div>
         <Button variant="secondary" onClick={handleExport}><Icon name="download" size={15} /> Export Sheet</Button>
@@ -65,12 +66,12 @@ export default function AttendanceSheetPage({ ctx }) {
         </div>
         <span className="text-slate-200 hidden sm:inline">|</span>
         <div className="flex gap-1.5 flex-wrap">
-          {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{m.label}</FilterChip>)}
+          {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{cycleDisplayMonth(labelCompany, m.key)}</FilterChip>)}
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600">
+        <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
           <option value="all">All workers</option>
           {workerOptions.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ""}</option>)}
         </select>
@@ -86,10 +87,10 @@ export default function AttendanceSheetPage({ ctx }) {
         <StatCard icon="wallet" label="Wages Earned" value={inr(totals.salaryEarned)} tone="amber" />
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-auto max-h-[32rem]">
           <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-slate-400">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950 text-slate-400">
               <tr>
                 <th className="px-4 py-3 text-left font-medium">Date</th>
                 <th className="px-4 py-3 text-left font-medium">Worker</th>
@@ -105,19 +106,19 @@ export default function AttendanceSheetPage({ ctx }) {
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={`${r.period}_${r.employee}_${i}`} className="border-t border-slate-50">
-                  <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{r.period}</td>
-                  <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{r.employee}{r.employeeId ? ` · ${r.employeeId}` : ""}</td>
+                <tr key={`${r.period}_${r.employee}_${i}`} className="border-t border-slate-50 dark:border-slate-800">
+                  <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.period}</td>
+                  <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.employee}{r.employeeId ? ` · ${r.employeeId}` : ""}</td>
                   <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">{r.company}</td>
                   <td className="px-4 py-2.5">
                     <Badge tone={r.status === "Present" ? "green" : r.status === "Absent" ? "rose" : r.status === "Holiday" ? "amber" : "slate"}>{r.status}</Badge>
                   </td>
-                  <td className="px-4 py-2.5 text-right text-slate-600">{r.otHours}</td>
-                  <td className="px-4 py-2.5 text-right text-rose-600">{r.lateMarks}</td>
-                  <td className="px-4 py-2.5 text-right text-slate-600">{inr(r.basic)}</td>
-                  <td className="px-4 py-2.5 text-right text-slate-600">{inr(r.otPay)}</td>
-                  <td className="px-4 py-2.5 text-right text-amber-600">{inr(r.lateCharge)}</td>
-                  <td className="px-4 py-2.5 text-right font-semibold text-slate-800">{inr(r.salaryEarned)}</td>
+                  <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{r.otHours}</td>
+                  <td className="px-4 py-2.5 text-right text-rose-600 dark:text-rose-400">{r.lateMarks}</td>
+                  <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{inr(r.basic)}</td>
+                  <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{inr(r.otPay)}</td>
+                  <td className="px-4 py-2.5 text-right text-amber-600 dark:text-amber-400">{inr(r.lateCharge)}</td>
+                  <td className="px-4 py-2.5 text-right font-semibold text-slate-800 dark:text-slate-100">{inr(r.salaryEarned)}</td>
                 </tr>
               ))}
               {rows.length === 0 && (
@@ -125,21 +126,21 @@ export default function AttendanceSheetPage({ ctx }) {
               )}
             </tbody>
             {rows.length > 0 && (
-              <tfoot className="sticky bottom-0 bg-indigo-50/80 text-slate-700 font-semibold">
+              <tfoot className="sticky bottom-0 bg-indigo-50/80 dark:bg-indigo-950/80 text-slate-700 dark:text-slate-200 font-semibold">
                 <tr>
                   <td className="px-4 py-3" colSpan={4}>Total</td>
                   <td className="px-4 py-3 text-right">{totals.otHours}</td>
-                  <td className="px-4 py-3 text-right text-rose-600">{totals.lateMarks}</td>
+                  <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400">{totals.lateMarks}</td>
                   <td className="px-4 py-3 text-right">{inr(totals.basic)}</td>
                   <td className="px-4 py-3 text-right">{inr(totals.otPay)}</td>
-                  <td className="px-4 py-3 text-right text-amber-600">{inr(totals.lateCharge)}</td>
+                  <td className="px-4 py-3 text-right text-amber-600 dark:text-amber-400">{inr(totals.lateCharge)}</td>
                   <td className="px-4 py-3 text-right">{inr(totals.salaryEarned)}</td>
                 </tr>
               </tfoot>
             )}
           </table>
         </div>
-        <p className="text-[11px] text-slate-400 px-4 py-3 bg-slate-50 border-t border-slate-100">
+        <p className="text-[11px] text-slate-400 px-4 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">
           One late mark is charged as one hour at the worker's existing OT rate. Company holidays are excluded from earnings and the 7-day flag.
         </p>
       </div>

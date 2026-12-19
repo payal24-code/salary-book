@@ -62,11 +62,11 @@ export default function AdminPage() {
   if (error) {
     return (
       <div className="max-w-lg mx-auto text-center py-16">
-        <p className="text-sm text-rose-600 mb-2">{error}</p>
+        <p className="text-sm text-rose-600 dark:text-rose-400 mb-2">{error}</p>
         <p className="text-xs text-slate-400 mb-4">
           This usually means the admin migration hasn't been run yet, or this account isn't marked as admin in the `profiles` table.
         </p>
-        <button onClick={reload} className="text-xs text-indigo-600 hover:text-indigo-700">Try again</button>
+        <button onClick={reload} className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">Try again</button>
       </div>
     );
   }
@@ -78,14 +78,14 @@ export default function AdminPage() {
     const userEmployees = employees.filter((e) => e.userId === selectedUser.id);
     return (
       <div className="space-y-6">
-        <button onClick={() => setSelectedUserId(null)} className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
+        <button onClick={() => setSelectedUserId(null)} className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
           <Icon name="arrowLeft" size={15} /> Back to all users
         </button>
 
         <div>
-          <h1 className="text-xl font-bold text-slate-800">{selectedUser.email}</h1>
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">{selectedUser.email}</h1>
           <p className="text-sm text-slate-400 mt-0.5">
-            {selectedUser.companyCount} companies · {selectedUser.employeeCount} employees · Outstanding (active cycle): <span className="font-semibold text-rose-600">{inr(selectedUser.outstanding)}</span>
+            {selectedUser.companyCount} companies · {selectedUser.employeeCount} employees · Outstanding (active cycle): <span className="font-semibold text-rose-600 dark:text-rose-400">{inr(selectedUser.outstanding)}</span>
           </p>
         </div>
 
@@ -97,10 +97,10 @@ export default function AdminPage() {
             const coEmployees = userEmployees.filter((e) => e.companyId === co.id);
             const activeMonth = cycleKeyForDate(co, todayISO());
             return (
-              <div key={co.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+              <div key={co.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-800">{co.name}</h3>
+                    <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{co.name}</h3>
                     <p className="text-xs text-slate-400">{co.location}{co.type ? ` · ${co.type}` : ""}</p>
                   </div>
                   <span className="text-xs text-slate-400">{coEmployees.length} employees</span>
@@ -108,7 +108,7 @@ export default function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+                      <tr className="text-left text-xs text-slate-400 border-b border-slate-100 dark:border-slate-800">
                         <th className="px-5 py-2.5 font-medium">Employee</th>
                         <th className="px-5 py-2.5 font-medium">Daily Wage</th>
                         <th className="px-5 py-2.5 font-medium">OT Rate</th>
@@ -124,16 +124,16 @@ export default function AdminPage() {
                         const { gross, lateMarks, lateCharge } = grossFor(e.id, activeMonth);
                         const out = outstandingFor(e.id, activeMonth);
                         return (
-                          <tr key={e.id} className="border-b border-slate-50 last:border-0">
-                            <td className="px-5 py-3 font-medium text-slate-700">{e.name}</td>
-                            <td className="px-5 py-3 text-slate-500">{inr(e.dailyWage)}</td>
-                            <td className="px-5 py-3 text-slate-500">{inr(e.otRate)}/hr</td>
-                            <td className="px-5 py-3 text-slate-600">{inr(gross)}</td>
-                            <td className="px-5 py-3 text-rose-600">{lateMarks}</td>
-                            <td className="px-5 py-3 text-rose-600">{inr(lateCharge)}</td>
-                            <td className="px-5 py-3 text-amber-600">{inr(deductionFor(e.id, activeMonth))}</td>
+                          <tr key={e.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
+                            <td className="px-5 py-3 font-medium text-slate-700 dark:text-slate-200">{e.name}</td>
+                            <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{inr(e.dailyWage)}</td>
+                            <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{inr(e.otRate)}/hr</td>
+                            <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{inr(gross)}</td>
+                            <td className="px-5 py-3 text-rose-600 dark:text-rose-400">{lateMarks}</td>
+                            <td className="px-5 py-3 text-rose-600 dark:text-rose-400">{inr(lateCharge)}</td>
+                            <td className="px-5 py-3 text-amber-600 dark:text-amber-400">{inr(deductionFor(e.id, activeMonth))}</td>
                             <td className="px-5 py-3">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${out > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{inr(out)}</span>
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${out > 0 ? "bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300" : "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"}`}>{inr(out)}</span>
                             </td>
                           </tr>
                         );
@@ -157,15 +157,15 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Icon name="shield" size={18} className="text-indigo-600" /> Admin — All Users</h1>
+        <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2"><Icon name="shield" size={18} className="text-indigo-600 dark:text-indigo-400" /> Admin — All Users</h1>
         <p className="text-sm text-slate-400 mt-0.5">{profiles.length} registered accounts · read-only overview</p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+              <tr className="text-left text-xs text-slate-400 border-b border-slate-100 dark:border-slate-800">
                 <th className="px-5 py-3 font-medium">User</th>
                 <th className="px-5 py-3 font-medium">Joined</th>
                 <th className="px-5 py-3 font-medium">Companies</th>
@@ -176,21 +176,21 @@ export default function AdminPage() {
             </thead>
             <tbody>
               {userStats.map((u) => (
-                <tr key={u.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/70 transition-colors cursor-pointer" onClick={() => setSelectedUserId(u.id)}>
+                <tr key={u.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/70 dark:hover:bg-slate-950/70 transition-colors cursor-pointer" onClick={() => setSelectedUserId(u.id)}>
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs font-semibold shrink-0">
                         {(u.email || "?")[0].toUpperCase()}
                       </div>
-                      <span className="font-medium text-slate-700">{u.email}</span>
-                      {u.is_admin && <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-indigo-50 text-indigo-700">admin</span>}
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{u.email}</span>
+                      {u.is_admin && <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">admin</span>}
                     </div>
                   </td>
-                  <td className="px-5 py-3.5 text-slate-500">{u.created_at ? fmtDate(u.created_at) : "—"}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{u.companyCount}</td>
-                  <td className="px-5 py-3.5 text-slate-600">{u.employeeCount}</td>
+                  <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{u.created_at ? fmtDate(u.created_at) : "—"}</td>
+                  <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">{u.companyCount}</td>
+                  <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">{u.employeeCount}</td>
                   <td className="px-5 py-3.5">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${u.outstanding > 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{inr(u.outstanding)}</span>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${u.outstanding > 0 ? "bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300" : "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"}`}>{inr(u.outstanding)}</span>
                   </td>
                   <td className="px-5 py-3.5 text-right"><Icon name="chevronRight" size={14} className="text-slate-300" /></td>
                 </tr>

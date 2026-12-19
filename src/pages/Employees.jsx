@@ -21,23 +21,23 @@ export default function EmployeesPage({ ctx }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Employees</h1>
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Employees</h1>
           <p className="text-sm text-slate-400 mt-0.5">{filtered.length} employees</p>
         </div>
         <Button onClick={() => setAddOpen(true)} disabled={companies.length === 0}><Icon name="plus" size={16} /> Add Employee</Button>
       </div>
-      {companies.length === 0 && <p className="text-sm text-amber-600">Add a company first before adding employees.</p>}
+      {companies.length === 0 && <p className="text-sm text-amber-600 dark:text-amber-400">Add a company first before adding employees.</p>}
 
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <FilterChip active={companyFilter === "all"} onClick={() => setCompanyFilter("all")}>All Companies</FilterChip>
         {companies.map((c) => <FilterChip key={c.id} active={companyFilter === c.id} onClick={() => setCompanyFilter(c.id)}>{c.name}</FilterChip>)}
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+              <tr className="text-left text-xs text-slate-400 border-b border-slate-100 dark:border-slate-800">
                 <th className="px-5 py-3 font-medium">Employee</th>
                 <th className="px-5 py-3 font-medium">Company</th>
                 <th className="px-5 py-3 font-medium">Daily Wage</th>
@@ -54,26 +54,26 @@ export default function EmployeesPage({ ctx }) {
                 const { gross } = grossFor(e.id, activeMonth);
                 const out = outstandingFor(e.id, activeMonth);
                 return (
-                  <tr key={e.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/70 transition-colors cursor-pointer" onClick={() => goEmployee(e.id)}>
+                  <tr key={e.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/70 dark:hover:bg-slate-950/70 transition-colors cursor-pointer" onClick={() => goEmployee(e.id)}>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs font-semibold shrink-0">
                           {e.name.split(" ").map((n) => n[0]).slice(0, 2).join("")}
                         </div>
-                        <span className="font-medium text-slate-700">{e.name}</span>
+                        <span className="font-medium text-slate-700 dark:text-slate-200">{e.name}</span>
                         {e.code && <span className="text-[11px] text-slate-400">{e.code}</span>}
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 text-slate-500">{co?.name}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{inr(e.dailyWage)}</td>
-                    <td className="px-5 py-3.5 text-slate-600">{inr(e.otRate)}/hr</td>
-                    <td className="px-5 py-3.5 font-medium text-slate-700">{inr(gross)}</td>
+                    <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{co?.name}</td>
+                    <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">{inr(e.dailyWage)}</td>
+                    <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">{inr(e.otRate)}/hr</td>
+                    <td className="px-5 py-3.5 font-medium text-slate-700 dark:text-slate-200">{inr(gross)}</td>
                     <td className="px-5 py-3.5"><Badge tone={out > 0 ? "rose" : "green"}>{inr(out)}</Badge></td>
                     <td className="px-5 py-3.5">
                       <div className="flex justify-end gap-1" onClick={(ev) => ev.stopPropagation()}>
-                        <button onClick={() => setEditing(e)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"><Icon name="edit" size={14} /></button>
-                        <button onClick={() => setConfirmArchive(e)} className="p-1.5 rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600" title="Archive (freeze and hide)"><Icon name="archive" size={14} /></button>
-                        <button onClick={() => setConfirmDelete(e)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600" title="Delete permanently"><Icon name="trash" size={14} /></button>
+                        <button onClick={() => setEditing(e)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"><Icon name="edit" size={14} /></button>
+                        <button onClick={() => setConfirmArchive(e)} className="p-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400" title="Archive (freeze and hide)"><Icon name="archive" size={14} /></button>
+                        <button onClick={() => setConfirmDelete(e)} className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400" title="Delete permanently"><Icon name="trash" size={14} /></button>
                       </div>
                     </td>
                   </tr>

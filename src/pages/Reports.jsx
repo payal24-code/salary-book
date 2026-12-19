@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Row, FilterChip } from "../components/UI";
 import { inr } from "../lib/utils";
-import { formatCycleRange } from "../lib/attendance";
+import { cycleDisplayLabel, cycleDisplayMonth } from "../lib/attendance";
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
 import { downloadSalarySlip } from "../lib/pdf";
 import { downloadExcelReport, downloadAttendanceReport } from "../lib/excel";
@@ -20,7 +20,8 @@ export default function ReportsPage({ ctx }) {
 
   useEffect(() => { setWorker("all"); }, [company]);
 
-  const monthLabel = months.find((m) => m.key === month)?.label || month;
+  const selectedCompany = companies.find((c) => c.id === company);
+  const labelCompany = selectedCompany || companies[0];
   const scopedEmployees = employees.filter((e) => company === "all" || e.companyId === company);
   const workerOptions = company === "all" ? employees : scopedEmployees;
 
@@ -55,13 +56,8 @@ export default function ReportsPage({ ctx }) {
   const companyLabel = company === "all" ? "All Companies" : companies.find((c) => c.id === company)?.name || "Report";
   const workerLabel = worker === "all" ? "All Workers" : employees.find((e) => e.id === worker)?.name || "Worker";
   const groupingLabel = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" }[grouping];
-  const selectedCompany = companies.find((c) => c.id === company);
-  const scopeMonthLabel = selectedCompany?.customCycle
-    ? `${monthLabel} (${formatCycleRange(selectedCompany, month)})`
-    : monthLabel;
-  const slipMonthLabel = slipCo?.customCycle
-    ? `${monthLabel} (${formatCycleRange(slipCo, month)})`
-    : monthLabel;
+  const scopeMonthLabel = cycleDisplayLabel(labelCompany, month);
+  const slipMonthLabel = cycleDisplayLabel(slipCo || labelCompany, month);
 
   const handleAttendanceDownload = () => {
     downloadAttendanceReport({ rows: attendanceRows, scopeLabel: `${companyLabel}_${workerLabel}`, monthLabel: scopeMonthLabel, groupingLabel });
@@ -87,10 +83,10 @@ export default function ReportsPage({ ctx }) {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-xl font-bold text-slate-800">Reports</h1><p className="text-sm text-slate-400 mt-0.5">Attendance sheets, salary summaries and printable slips</p></div>
+      <div><h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Reports</h1><p className="text-sm text-slate-400 mt-0.5">Attendance sheets, salary summaries and printable slips</p></div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5 flex-wrap">{months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{m.label}</FilterChip>)}</div>
+        <div className="flex gap-1.5 flex-wrap">{months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{cycleDisplayMonth(labelCompany, m.key)}</FilterChip>)}</div>
         <span className="text-slate-200 hidden sm:inline">|</span>
         <div className="flex gap-1.5 flex-wrap">
           <FilterChip active={company === "all"} onClick={() => setCompany("all")}>All Companies</FilterChip>
@@ -98,10 +94,10 @@ export default function ReportsPage({ ctx }) {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-5">
         <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-700">Attendance & Salary Sheet</h2>
+            <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Attendance & Salary Sheet</h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {workerLabel} · {companyLabel} · {scopeMonthLabel}
             </p>
@@ -115,16 +111,16 @@ export default function ReportsPage({ ctx }) {
             <FilterChip key={g.key} active={grouping === g.key} onClick={() => setGrouping(g.key)}>{g.label}</FilterChip>
           ))}
           <span className="text-slate-200 hidden sm:inline mx-1">|</span>
-          <select value={worker} onChange={(e) => setWorker(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600">
+          <select value={worker} onChange={(e) => setWorker(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300">
             <option value="all">All workers</option>
             {workerOptions.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ""}</option>)}
           </select>
           <span className="text-[11px] text-slate-400 ml-auto">{attendanceRows.length} rows</span>
         </div>
 
-        <div className="overflow-auto max-h-[28rem] border border-slate-100 rounded-xl">
+        <div className="overflow-auto max-h-[28rem] border border-slate-100 dark:border-slate-800 rounded-xl">
           <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-slate-400">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950 text-slate-400">
               <tr>
                 <th className="px-3 py-2.5 text-left font-medium">{grouping === "daily" ? "Date" : "Period"}</th>
                 <th className="px-3 py-2.5 text-left font-medium">Worker</th>
@@ -141,18 +137,18 @@ export default function ReportsPage({ ctx }) {
             </thead>
             <tbody>
               {attendanceRows.slice(0, 200).map((r, i) => (
-                <tr key={`${r.period}_${r.employee}_${i}`} className="border-t border-slate-50">
-                  <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.periodLabel}</td>
-                  <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.employee}{r.employeeId ? ` · ${r.employeeId}` : ""}</td>
+                <tr key={`${r.period}_${r.employee}_${i}`} className="border-t border-slate-50 dark:border-slate-800">
+                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.periodLabel}</td>
+                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.employee}{r.employeeId ? ` · ${r.employeeId}` : ""}</td>
                   <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{r.company}</td>
-                  {grouping === "daily" && <td className="px-3 py-2 text-slate-500">{r.status}</td>}
-                  <td className="px-3 py-2 text-right text-slate-600">{r.presentDays}</td>
-                  <td className="px-3 py-2 text-right text-slate-600">{r.otHours}</td>
-                  <td className="px-3 py-2 text-right text-rose-600">{r.lateMarks}</td>
-                  <td className="px-3 py-2 text-right text-slate-600">{inr(r.basic)}</td>
-                  <td className="px-3 py-2 text-right text-slate-600">{inr(r.otPay)}</td>
-                  <td className="px-3 py-2 text-right text-amber-600">{inr(r.lateCharge)}</td>
-                  <td className="px-3 py-2 text-right font-semibold text-slate-800">{inr(r.salaryEarned)}</td>
+                  {grouping === "daily" && <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{r.status}</td>}
+                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{r.presentDays}</td>
+                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{r.otHours}</td>
+                  <td className="px-3 py-2 text-right text-rose-600 dark:text-rose-400">{r.lateMarks}</td>
+                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{inr(r.basic)}</td>
+                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{inr(r.otPay)}</td>
+                  <td className="px-3 py-2 text-right text-amber-600 dark:text-amber-400">{inr(r.lateCharge)}</td>
+                  <td className="px-3 py-2 text-right font-semibold text-slate-800 dark:text-slate-100">{inr(r.salaryEarned)}</td>
                 </tr>
               ))}
               {attendanceRows.length === 0 && (
@@ -160,15 +156,15 @@ export default function ReportsPage({ ctx }) {
               )}
             </tbody>
             {attendanceRows.length > 0 && (
-              <tfoot className="sticky bottom-0 bg-indigo-50/80 text-slate-700 font-semibold">
+              <tfoot className="sticky bottom-0 bg-indigo-50/80 dark:bg-indigo-950/80 text-slate-700 dark:text-slate-200 font-semibold">
                 <tr>
                   <td className="px-3 py-2.5" colSpan={grouping === "daily" ? 4 : 3}>Total</td>
                   <td className="px-3 py-2.5 text-right">{attendanceTotals.presentDays}</td>
                   <td className="px-3 py-2.5 text-right">{attendanceTotals.otHours}</td>
-                  <td className="px-3 py-2.5 text-right text-rose-600">{attendanceTotals.lateMarks}</td>
+                  <td className="px-3 py-2.5 text-right text-rose-600 dark:text-rose-400">{attendanceTotals.lateMarks}</td>
                   <td className="px-3 py-2.5 text-right">{inr(attendanceTotals.basic)}</td>
                   <td className="px-3 py-2.5 text-right">{inr(attendanceTotals.otPay)}</td>
-                  <td className="px-3 py-2.5 text-right text-amber-600">{inr(attendanceTotals.lateCharge)}</td>
+                  <td className="px-3 py-2.5 text-right text-amber-600 dark:text-amber-400">{inr(attendanceTotals.lateCharge)}</td>
                   <td className="px-3 py-2.5 text-right">{inr(attendanceTotals.salaryEarned)}</td>
                 </tr>
               </tfoot>
@@ -210,28 +206,28 @@ export default function ReportsPage({ ctx }) {
       </div>
 
       <ReportCard icon="fileText" title="Salary Slip (PDF)" desc="Generate a printable salary slip for an individual employee.">
-        <select value={slipEmployee} onChange={(e) => setSlipEmployee(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm mb-3">
+        <select value={slipEmployee} onChange={(e) => setSlipEmployee(e.target.value)} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm mb-3">
           {employees.map((e) => <option key={e.id} value={e.id}>{e.name} — {companies.find((c) => c.id === e.companyId)?.name}</option>)}
         </select>
         <Button className="w-full" onClick={handleSlipDownload} disabled={!slipEmp}><Icon name="download" size={15} /> Download Salary Slip</Button>
       </ReportCard>
 
       {slipEmp && slipData && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 max-w-lg mx-auto">
-          <div className="text-center mb-4 pb-4 border-b border-dashed border-slate-200">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-6 max-w-lg mx-auto">
+          <div className="text-center mb-4 pb-4 border-b border-dashed border-slate-200 dark:border-slate-700">
             <p className="text-xs text-slate-400 uppercase tracking-wide">Salary Slip Preview</p>
-            <h3 className="text-lg font-bold text-slate-800 mt-1">{slipCo?.name}</h3>
+            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mt-1">{slipCo?.name}</h3>
             <p className="text-xs text-slate-400">{slipCo?.location}</p>
           </div>
           <div className="grid grid-cols-2 gap-y-2 text-sm mb-4">
-            <span className="text-slate-400">Employee</span><span className="text-right font-medium text-slate-700">{slipEmp.name}</span>
-            <span className="text-slate-400">Month</span><span className="text-right font-medium text-slate-700">{slipMonthLabel}</span>
-            <span className="text-slate-400">Present Days</span><span className="text-right font-medium text-slate-700">{slipData.presentDays}</span>
-            <span className="text-slate-400">OT Hours</span><span className="text-right font-medium text-slate-700">{slipData.otHours}</span>
-            <span className="text-slate-400">Late Marks</span><span className="text-right font-medium text-rose-600">{slipData.lateMarks}</span>
-            {slipEmp.code && <><span className="text-slate-400">Employee ID</span><span className="text-right font-medium text-slate-700">{slipEmp.code}</span></>}
+            <span className="text-slate-400">Employee</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipEmp.name}</span>
+            <span className="text-slate-400">Month</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipMonthLabel}</span>
+            <span className="text-slate-400">Present Days</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipData.presentDays}</span>
+            <span className="text-slate-400">OT Hours</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipData.otHours}</span>
+            <span className="text-slate-400">Late Marks</span><span className="text-right font-medium text-rose-600 dark:text-rose-400">{slipData.lateMarks}</span>
+            {slipEmp.code && <><span className="text-slate-400">Employee ID</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipEmp.code}</span></>}
           </div>
-          <div className="space-y-2 text-sm border-t border-slate-100 pt-3">
+          <div className="space-y-2 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
             <Row label="Basic Salary" value={inr(slipData.basic)} />
             <Row label="Overtime Salary" value={inr(slipData.ot)} />
             <Row label="Gross Salary" value={inr(slipData.gross)} bold />
@@ -241,7 +237,7 @@ export default function ReportsPage({ ctx }) {
             <Row label="Advance Used This Cycle" value={"- " + inr(slipAdv)} tone="amber" />
             <Row label="Unused Advance Carried Forward" value={inr(slipAdvanceBalance)} tone="amber" />
             <Row label="Payments This Cycle" value={"- " + inr(slipPay)} tone="green" />
-            <div className="border-t border-slate-100 pt-2"><Row label="Net Outstanding" value={inr(slipData.gross - (slipData.lateCharge || 0) - slipDeduction - slipAdv - slipPay)} bold tone="rose" /></div>
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-2"><Row label="Net Outstanding" value={inr(slipData.gross - (slipData.lateCharge || 0) - slipDeduction - slipAdv - slipPay)} bold tone="rose" /></div>
           </div>
         </div>
       )}
@@ -251,10 +247,10 @@ export default function ReportsPage({ ctx }) {
 
 function ReportCard({ icon, title, desc, children }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
       <div className="flex items-start gap-3 mb-4">
-        <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><Icon name={icon} size={18} /></div>
-        <div><h3 className="text-sm font-semibold text-slate-700">{title}</h3><p className="text-xs text-slate-400 mt-0.5">{desc}</p></div>
+        <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0"><Icon name={icon} size={18} /></div>
+        <div><h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3><p className="text-xs text-slate-400 mt-0.5">{desc}</p></div>
       </div>
       {children}
     </div>

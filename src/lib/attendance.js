@@ -108,6 +108,31 @@ export function formatCycleRange(company, month) {
   return `${formatDateShort(start)} – ${formatDateShort(end)}`;
 }
 
+/**
+ * Cycles are still STORED under the month in which they start, but they are
+ * DISPLAYED under the month in which they end: 26 Oct – 25 Nov is "November
+ * 2026". Derived from the real end date, so December → January year changes
+ * work and no stored record or cycle key is ever shifted.
+ */
+export function cycleEndMonthKey(company, month) {
+  return cycleDateRange(company, month).end.slice(0, 7);
+}
+
+export function cycleDisplayMonth(company, month) {
+  if (!month) return "";
+  const key = cycleEndMonthKey(company, month);
+  const [year, monthNumber] = key.split("-").map(Number);
+  if (!Number.isFinite(year) || !Number.isFinite(monthNumber)) return month;
+  return new Date(year, monthNumber - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+}
+
+// Month name plus the real start → end dates, for custom-cycle companies.
+export function cycleDisplayLabel(company, month) {
+  const label = cycleDisplayMonth(company, month);
+  const { start, end, custom } = cycleDateRange(company, month);
+  return custom ? `${label} (${formatDateShort(start)} – ${formatDateShort(end)})` : label;
+}
+
 export function shortDay(date) {
   const d = new Date(`${date}T00:00:00`);
   return String(d.getDate());

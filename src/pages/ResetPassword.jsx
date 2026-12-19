@@ -41,19 +41,19 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-6">
         <div className="flex items-center gap-2.5 mb-6">
           <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">₹</div>
           <div>
-            <p className="text-sm font-bold text-slate-800">Salary Calci</p>
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Salary Calci</p>
             <p className="text-[11px] text-slate-400">Wage management</p>
           </div>
         </div>
 
         {done ? (
           <>
-            <h1 className="text-lg font-bold text-slate-800 mb-1">Password updated</h1>
+            <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1">Password updated</h1>
             <p className="text-sm text-slate-400 mb-5">
               Your password has been changed. Log in again with your new password.
             </p>
@@ -66,36 +66,36 @@ export default function ResetPassword() {
           </>
         ) : (
           <>
-            <h1 className="text-lg font-bold text-slate-800 mb-1">Set a new password</h1>
+            <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1">Set a new password</h1>
             <p className="text-sm text-slate-400 mb-5">Choose a new password for your account.</p>
 
             <form onSubmit={handleSubmit}>
               <label className="block mb-4">
-                <span className="block text-xs font-medium text-slate-500 mb-1.5">New password</span>
+                <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">New password</span>
                 <input
                   type="password"
                   required
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600"
                   placeholder="••••••••"
                 />
               </label>
               <label className="block mb-4">
-                <span className="block text-xs font-medium text-slate-500 mb-1.5">Confirm new password</span>
+                <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Confirm new password</span>
                 <input
                   type="password"
                   required
                   minLength={6}
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600"
                   placeholder="••••••••"
                 />
               </label>
 
-              {error && <p className="text-xs text-rose-600 mb-4">{error}</p>}
+              {error && <p className="text-xs text-rose-600 dark:text-rose-400 mb-4">{error}</p>}
 
               <button
                 type="submit"

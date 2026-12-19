@@ -30,12 +30,12 @@ export function CompanyForm({ initial, onSubmit, onClose }) {
       <Field label="Location"><TextInput value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Akluj, Maharashtra" /></Field>
       <Field label="Business Type"><TextInput value={type} onChange={(e) => setType(e.target.value)} placeholder="e.g. Dairy & Distribution" /></Field>
 
-      <label className="flex items-center gap-2 text-sm text-slate-600 mb-4 cursor-pointer">
-        <input type="checkbox" checked={customCycle} onChange={(e) => setCustomCycle(e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+      <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-4 cursor-pointer">
+        <input type="checkbox" checked={customCycle} onChange={(e) => setCustomCycle(e.target.checked)} className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500" />
         Use a custom attendance cycle
       </label>
       {customCycle && (
-        <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 mb-4 space-y-3">
+        <div className="rounded-xl border border-indigo-100 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/50 p-3 mb-4 space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Starts on day">
               <TextInput type="number" min="1" max="31" value={cycleStartDay} onChange={(e) => setCycleStartDay(e.target.value)} />
@@ -50,12 +50,12 @@ export function CompanyForm({ initial, onSubmit, onClose }) {
               <option value={1}>Next month</option>
             </select>
           </Field>
-          <p className="text-[11px] text-slate-500 leading-relaxed">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
             Example: starts 25, ends 26, next month = 25 Dec 2026 → 26 Jan 2027. Cycles are labelled by their start month (Dec 2026) and drive attendance, salary, reports and locks.
           </p>
         </div>
       )}
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>{initial ? "Save Changes" : "Add Company"}</Button>
@@ -105,25 +105,25 @@ export function EmployeeForm({ initial, companies, employees = [], defaultCompan
         <Field label="OT Rate / hr (₹)"><TextInput type="number" min="0" value={ot} onChange={(e) => setOt(e.target.value)} placeholder="60" /></Field>
       </div>
       {duplicates.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 mb-3">
-          <p className="text-xs font-semibold text-amber-800 mb-1.5">
+        <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 p-3 mb-3">
+          <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 mb-1.5">
             ⚠ Possible duplicate — {duplicates.length} existing employee{duplicates.length > 1 ? "s" : ""} with a similar name:
           </p>
           <ul className="space-y-1">
             {duplicates.map((e) => {
               const co = companies.find((c) => c.id === e.companyId);
               return (
-                <li key={e.id} className="text-xs text-amber-900 flex items-center justify-between gap-2">
-                  <span className="font-medium">{e.name}{e.code ? <span className="text-amber-700"> ({e.code})</span> : null}</span>
-                  <span className="text-amber-700 shrink-0">{co?.name || "Unknown company"}</span>
+                <li key={e.id} className="text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                  <span className="font-medium">{e.name}{e.code ? <span className="text-amber-700 dark:text-amber-300"> ({e.code})</span> : null}</span>
+                  <span className="text-amber-700 dark:text-amber-300 shrink-0">{co?.name || "Unknown company"}</span>
                 </li>
               );
             })}
           </ul>
-          <p className="text-[11px] text-amber-700 mt-2">Names may repeat legitimately. If this is a different person, continue; otherwise edit the existing employee.</p>
+          <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-2">Names may repeat legitimately. If this is a different person, continue; otherwise edit the existing employee.</p>
         </div>
       )}
-      {error && <p className="text-xs text-rose-600 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>{initial ? "Save Changes" : "Add Employee"}</Button>
@@ -168,7 +168,7 @@ export function AdvanceForm({ defaultDate, onSubmit, onClose }) {
       <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       <Field label="Amount (₹)"><TextInput type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" /></Field>
       <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Medical expense" /></Field>
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Add Advance</Button>
@@ -192,12 +192,12 @@ export function AdvanceDeductionForm({ initial = 0, available = 0, monthLabel, o
       <Field label={`Advance to use in ${monthLabel} (₹)`}>
         <TextInput type="number" min="0" max={available} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 20000" />
       </Field>
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 mb-4">
-        <p className="text-xs text-amber-800 leading-relaxed">
+      <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 mb-4">
+        <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
           Available in this cycle: <span className="font-semibold">{available}</span>. Only this amount is deducted from salary; the rest stays in the worker's advance balance for later cycles.
         </p>
       </div>
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Save Advance Use</Button>
@@ -221,7 +221,7 @@ export function PaymentForm({ defaultDate, onSubmit, onClose }) {
       <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       <Field label="Amount (₹)"><TextInput type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="3000" /></Field>
       <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Weekly payment" /></Field>
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Add Payment</Button>
@@ -245,7 +245,7 @@ export function HolidayForm({ initial, onSubmit, onClose }) {
     <div>
       <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       <Field label="Label"><TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Diwali" /></Field>
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Add Holiday</Button>
@@ -268,7 +268,7 @@ export function DeductionForm({ initial, onSubmit, onClose }) {
         <TextInput type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
       </Field>
       <p className="text-xs text-slate-400 -mt-2 mb-3">Deductions are subtracted after gross salary, before advances and payments.</p>
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Save Deduction</Button>
@@ -370,7 +370,7 @@ export function CorrectionRequestForm({ initial, entries = [], onSubmit, onClose
       <Field label="Why? (sent to the owner)">
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="e.g. Worker was present, I entered the wrong date" className={inputCls} />
       </Field>
-      {error && <p className="text-xs text-rose-600 -mt-2 mb-4">{error}</p>}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={handleSubmit}>Send Request</Button>
