@@ -64,12 +64,24 @@ export function CompanyForm({ initial, onSubmit, onClose }) {
   );
 }
 
-export function EmployeeForm({ initial, companies, defaultCompanyId, onSubmit, onClose }) {
+export function EmployeeForm({ initial, companies, employees = [], defaultCompanyId, onSubmit, onClose }) {
   const [name, setName] = useState(initial?.name || "");
   const [companyId, setCompanyId] = useState(initial?.companyId || defaultCompanyId || companies[0]?.id || "");
   const [wage, setWage] = useState(initial?.dailyWage ?? "");
   const [ot, setOt] = useState(initial?.otRate ?? "");
   const [error, setError] = useState("");
+
+  const normalize = (s) => (s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const typed = normalize(name);
+  const duplicates = typed.length >= 2 ? employees
+    .filter((e) => {
+      if (initial && e.id === initial.id) return false;
+      const other = normalize(e.name);
+      if (!other) return false;
+      return other === typed || (typed.length >= 4 && (other.includes(typed) || typed.includes(other)));
+    })
+    .sort((a, b) => (normalize(b.name) === typed ? 1 : 0) - (normalize(a.name) === typed ? 1 : 0))
+    .slice(0, 5) : [];
 
   const handleSubmit = () => {
     if (!name.trim() || !companyId) return setError("Employee name and company are required.");
@@ -92,7 +104,25 @@ export function EmployeeForm({ initial, companies, defaultCompanyId, onSubmit, o
         <Field label="Daily Wage Rate (₹)"><TextInput type="number" min="0" value={wage} onChange={(e) => setWage(e.target.value)} placeholder="500" /></Field>
         <Field label="OT Rate / hr (₹)"><TextInput type="number" min="0" value={ot} onChange={(e) => setOt(e.target.value)} placeholder="60" /></Field>
       </div>
-      <p className="text-xs text-slate-400 -mt-2 mb-2">Duplicate employee names across or within companies are allowed.</p>
+      {duplicates.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 mb-3">
+          <p className="text-xs font-semibold text-amber-800 mb-1.5">
+            ⚠ Possible duplicate — {duplicates.length} existing employee{duplicates.length > 1 ? "s" : ""} with a similar name:
+          </p>
+          <ul className="space-y-1">
+            {duplicates.map((e) => {
+              const co = companies.find((c) => c.id === e.companyId);
+              return (
+                <li key={e.id} className="text-xs text-amber-900 flex items-center justify-between gap-2">
+                  <span className="font-medium">{e.name}{e.code ? <span className="text-amber-700"> ({e.code})</span> : null}</span>
+                  <span className="text-amber-700 shrink-0">{co?.name || "Unknown company"}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[11px] text-amber-700 mt-2">Names may repeat legitimately. If this is a different person, continue; otherwise edit the existing employee.</p>
+        </div>
+      )}
       {error && <p className="text-xs text-rose-600 mb-4">{error}</p>}
       <div className="flex justify-end gap-2 mt-2">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>

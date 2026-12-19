@@ -69,7 +69,8 @@ This update adds the features deferred in Phase 1:
 Run them in this order: `schema.sql` → `admin-migration.sql` →
 `operator-migration.sql` → `phase2-migration.sql` → `phase2-fixes-migration.sql`
 → `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`
-→ `phase5-owner-code.sql` → `phase6-operator-direct-access.sql`.
+→ `phase5-owner-code.sql` → `phase6-operator-direct-access.sql`
+→ `phase7-transfer-employee.sql`.
 
 Phase 3 adds late marks, per-company attendance cycles, the owner attendance
 sheet, cycle-aware reports/locks, and operator wage isolation. Operators read
@@ -94,6 +95,16 @@ immediately with password `11223344`, no email and no signup step. Operators
 cannot change or reset that password (enforced in the database); the owner's
 own forgot-password flow is unchanged. The `invite-operator` Edge Function
 must be redeployed after pulling this code.
+
+Phase 7 adds **employee transfer** and duplicate detection. Open an employee
+and use **Transfer to…** to move them to another company of the same owner.
+The employee ID, owner-wide code and all history (attendance, monthly records,
+advances, payments, deductions) stay attached; only the company tag on
+company-scoped rows moves, so locks and operator access follow the worker. The
+transfer is one atomic database transaction — a locked cycle in the target
+company rolls the whole move back. While adding or editing an employee, a live
+warning lists existing employees with a matching/similar name and their
+company/code; duplicates are still allowed.
 
 ### Testing checklist
 
@@ -150,6 +161,13 @@ must be redeployed after pulling this code.
     can still use **Forgot password?** normally.
 21. Redeploy the `invite-operator` Edge Function after pulling this code:
     `supabase functions deploy invite-operator`.
+22. Open an employee and use **Transfer to…** to move them to another company.
+    Confirm the same ID/code and all attendance, advances and records follow
+    them; lock a cycle in the target company and confirm the transfer is
+    rejected with no partial move.
+23. Start adding an employee whose name matches an existing worker; confirm a
+    warning lists that worker and their company/code, and that you can still
+    save if it is genuinely a different person.
 
 ---
 

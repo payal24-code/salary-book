@@ -226,6 +226,21 @@ export function useSalaryData(userId, pushToast) {
     pushToast("Employee updated");
   }, [archivedGuard, notifyError, pushToast, reloadAll]);
 
+  // Moves an employee to another company. The database function keeps the same
+  // employee row (so the ID/code and all history stay attached) and moves the
+  // company tag on company-scoped child rows in one atomic transaction.
+  const transferEmployee = useCallback(async (id, newCompanyId) => {
+    if (archivedGuard(id)) return;
+    const emp = employees.find((e) => e.id === id);
+    if (!emp || !newCompanyId || emp.companyId === newCompanyId) return;
+    const { error } = await supabase.rpc("transfer_employee", {
+      p_employee_id: id, p_new_company_id: newCompanyId,
+    });
+    if (error) { notifyError(error); reloadAll(); return; }
+    reloadAll();
+    pushToast(`${emp.name} transferred to another company`);
+  }, [archivedGuard, employees, notifyError, pushToast, reloadAll]);
+
   const deleteEmployee = useCallback(async (id) => {
     setEmployees((e) => e.filter((x) => x.id !== id));
     setMonthlyRecords((r) => r.filter((x) => x.employeeId !== id));
@@ -492,7 +507,7 @@ export function useSalaryData(userId, pushToast) {
     advanceAppliedFor, advanceAppliedAll, advanceTotalFor, advanceBalanceFor, advanceAvailableFor,
     holidays, attendanceDays, monthLocks, corrections, activityLog,
     addCompany, updateCompany, deleteCompany,
-    addEmployee, updateEmployee, deleteEmployee, archiveEmployee, unarchiveEmployee,
+    addEmployee, updateEmployee, deleteEmployee, archiveEmployee, unarchiveEmployee, transferEmployee,
     upsertMonthlyRecord, addAdvance, setAdvanceApplied, deleteAdvance, addPayment, deletePayment,
     saveAttendanceDay, deleteAttendanceDay,
     addHoliday, deleteHoliday,

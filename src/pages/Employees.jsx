@@ -92,6 +92,7 @@ export default function EmployeesPage({ ctx }) {
           <EmployeeForm
             initial={editing}
             companies={companies}
+            employees={employees}
             defaultCompanyId={companyFilter !== "all" ? companyFilter : undefined}
             onClose={closeForm}
             onSubmit={(data) => (editing ? updateEmployee(editing.id, data) : addEmployee(data))}

@@ -13,7 +13,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
     advancesForMonth, paymentsForMonth, advanceAppliedFor, advanceAppliedAll, advanceBalanceFor, advanceAvailableFor,
     attendanceDays, holidays, monthLockFor, cycleForCompany, activeCycleForCompany,
     upsertMonthlyRecord, addAdvance, setAdvanceApplied, deleteAdvance, addPayment, deletePayment,
-    deleteEmployee, archiveEmployee, updateEmployee,
+    deleteEmployee, archiveEmployee, updateEmployee, transferEmployee,
     saveAttendanceDay, deleteAttendanceDay, setDeduction, submitCorrectionRequest,
     months, currentMonth,
   } = ctx;
@@ -29,6 +29,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [advModal, setAdvModal] = useState(false);
   const [payModal, setPayModal] = useState(false);
   const [editModal, setEditModal] = useState(false);
+  const [transferTo, setTransferTo] = useState("");
   const [confirmArchiveEmp, setConfirmArchiveEmp] = useState(false);
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
@@ -87,6 +88,15 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <div className="flex items-center gap-3 flex-wrap">
           <div className="text-right"><p className="text-xs text-slate-400">Daily Wage</p><p className="text-sm font-semibold text-slate-700">{inr(employee.dailyWage)}</p></div>
           <div className="text-right"><p className="text-xs text-slate-400">OT Rate</p><p className="text-sm font-semibold text-slate-700">{inr(employee.otRate)}/hr</p></div>
+          <div className="flex items-center gap-2">
+            <select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-600">
+              <option value="">Transfer to…</option>
+              {companies.filter((c) => c.id !== employee.companyId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <Button variant="secondary" disabled={!transferTo} onClick={() => { transferEmployee(employee.id, transferTo); setTransferTo(""); }}>
+              <Icon name="building" size={14} /> Transfer
+            </Button>
+          </div>
           <Button variant="secondary" onClick={() => setEditModal(true)}><Icon name="edit" size={14} /> Edit</Button>
           <Button variant="secondary" onClick={() => setConfirmArchiveEmp(true)} title="Archive (freeze and hide)"><Icon name="archive" size={14} /> Archive</Button>
           <Button variant="danger" onClick={() => setConfirmDeleteEmp(true)} title="Delete permanently"><Icon name="trash" size={14} /></Button>
@@ -311,7 +321,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <PaymentForm defaultDate={inRangeDate(todayISO())} onClose={() => setPayModal(false)} onSubmit={(data) => addPayment(employee.id, data)} />
       </Modal>
       <Modal open={editModal} onClose={() => setEditModal(false)} title="Edit Employee">
-        <EmployeeForm initial={employee} companies={companies} onClose={() => setEditModal(false)} onSubmit={(data) => updateEmployee(employee.id, data)} />
+        <EmployeeForm initial={employee} companies={companies} employees={employees} onClose={() => setEditModal(false)} onSubmit={(data) => updateEmployee(employee.id, data)} />
       </Modal>
       <Modal open={dedModal} onClose={() => setDedModal(false)} title={`Deduction — ${monthLabel}`}>
         {dedModal && <DeductionForm initial={deduction} onClose={() => setDedModal(false)} onSubmit={(data) => setDeduction(employee.id, month, data.deduction)} />}
