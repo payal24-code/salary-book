@@ -33,6 +33,7 @@ const config: CapacitorConfig = {
       periodCheckDelay: 600,
     },
     StatusBar: {
+      overlaysWebView: false,
       backgroundColor: "#4F46E5",
       style: "DARK",
     },

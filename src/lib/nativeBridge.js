@@ -27,6 +27,9 @@ export async function applySystemUi(resolved) {
   if (!isNative()) return;
   try {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
+    // Do not overlay the WebView: the phone's status bar (time/battery)
+    // must sit above the app content, not on top of it.
+    await StatusBar.setOverlaysWebView({ overlay: false });
     // Style.DARK = dark icons for a light background; Style.LIGHT = light
     // icons for a dark background.
     await StatusBar.setStyle({ style: resolved === "dark" ? Style.LIGHT : Style.DARK });

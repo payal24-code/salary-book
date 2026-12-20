@@ -88,7 +88,7 @@ export function AuthProvider({ children }) {
     isAdmin: !!profile?.is_admin,
     profileLoading,
     operatorInfo,
-    isOperator: !!operatorInfo,
+    isOperator: !!operatorInfo && operatorInfo.status === "active",
     operatorLoading,
   };
 
