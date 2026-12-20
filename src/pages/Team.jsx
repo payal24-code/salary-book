@@ -1,12 +1,27 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "../lib/supabaseClient";
+import { useAuth } from "../lib/AuthContext";
 import Icon from "../components/Icon";
+import { Badge, ConfirmDialog, FilterChip } from "../components/UI";
+import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
+import { fmtDate } from "../lib/utils";
+
+const STATUS_META = {
+  active: { label: "Active", tone: "green" },
+  suspended: { label: "Suspended", tone: "amber" },
+  archived: { label: "Archived", tone: "slate" },
+};
 
 export default function TeamPage({ ctx }) {
   const { companies } = ctx;
+  const { user } = useAuth();
   const [operators, setOperators] = useState([]);
   const [loading, setLoading] = useState(true);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [tab, setTab] = useState("active");
+  const [confirmArchive, setConfirmArchive] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [busyId, setBusyId] = useState(null);
   const [toast, setToast] = useState("");
 
   const load = useCallback(async () => {
@@ -35,6 +50,46 @@ export default function TeamPage({ ctx }) {
     load();
   };
 
+  const setArchived = async (op, archived) => {
+    const patch = archived
+      ? { status: "archived", archived_at: new Date().toISOString(), archived_by: user?.id || null }
+      : { status: "active", archived_at: null, archived_by: null };
+    const { error } = await supabase.from("operators").update(patch).eq("id", op.id);
+    if (error) return showToast(archived ? "Could not archive operator." : "Could not restore operator.");
+    showToast(archived ? "Operator archived — login blocked, history kept" : "Operator restored");
+    load();
+  };
+
+  const deleteOperator = async (op) => {
+    setBusyId(op.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Your session has expired. Log in again.");
+      const { data, error } = await supabase.functions.invoke("delete-operator", {
+        body: { operatorId: op.id },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (error) throw new Error(error.message || "Could not delete operator.");
+      if (data?.error) throw new Error(data.error);
+      showToast("Operator deleted permanently");
+      load();
+    } catch (err) {
+      showToast(err.message || "Could not delete operator.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const activeOperators = operators.filter((op) => op.status !== "archived");
+  const archivedOperators = operators.filter((op) => op.status === "archived");
+  const visibleOperators = tab === "archived" ? archivedOperators : activeOperators;
+
+  const renderStatus = (status) => {
+    const meta = STATUS_META[status] || STATUS_META.suspended;
+    return <Badge tone={meta.tone}>{meta.label}</Badge>;
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -55,45 +110,108 @@ export default function TeamPage({ ctx }) {
         <p className="text-sm text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 rounded-lg px-4 py-2.5">Add a company first before adding an operator for it.</p>
       )}
 
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        <FilterChip active={tab === "active"} onClick={() => setTab("active")}>Active team ({activeOperators.length})</FilterChip>
+        <FilterChip active={tab === "archived"} onClick={() => setTab("archived")}>Archived ({archivedOperators.length})</FilterChip>
+      </div>
+
       {loading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
 
-      {!loading && operators.length === 0 && (
+      {!loading && tab === "active" && activeOperators.length === 0 && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-10 text-center">
           <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">No operators added yet.</p>
           <p className="text-xs text-slate-400">Add an operator to let them mark attendance and record advances for one of your companies, without seeing anything else. Their password is 11223344.</p>
         </div>
       )}
 
-      <div className="space-y-3">
-        {operators.map((op) => {
-          const company = companies.find((c) => c.id === op.companyId || c.id === op.company_id);
-          return (
-            <div key={op.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4 sm:p-5">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{op.email}</p>
-                  <p className="text-xs text-slate-400">{company?.name || "Unknown company"}</p>
+      {!loading && tab === "archived" && archivedOperators.length === 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-10 text-center">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">No archived operators.</p>
+          <p className="text-xs text-slate-400">Archiving hides an operator and blocks their login while keeping all attendance, advances and activity history. You can restore them here at any time.</p>
+        </div>
+      )}
+
+      {!loading && visibleOperators.length > 0 && (
+        <div className="space-y-3">
+          {visibleOperators.map((op) => {
+            const company = companies.find((c) => c.id === op.company_id || c.id === op.companyId);
+            const archived = op.status === "archived";
+            return (
+              <div key={op.id} className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4 sm:p-5 ${archived ? "opacity-90" : ""}`}>
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{op.email}</p>
+                    <p className="text-xs text-slate-400">
+                      {company?.name || "Unknown company"}
+                      {archived && op.archived_at ? ` · Archived ${fmtDate(op.archived_at)}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {renderStatus(op.status)}
+                    {archived ? (
+                      <>
+                        <button
+                          onClick={() => setArchived(op, false)}
+                          disabled={busyId === op.id}
+                          className="inline-flex items-center gap-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950 disabled:opacity-50"
+                        >
+                          <Icon name="restore" size={13} /> Restore
+                        </button>
+                        <button
+                          onClick={() => setConfirmDelete(op)}
+                          disabled={busyId === op.id}
+                          title="Delete operator permanently"
+                          className="inline-flex items-center gap-1 text-xs rounded-lg border border-rose-200 dark:border-rose-900 px-2.5 py-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 disabled:opacity-50"
+                        >
+                          <Icon name="trash" size={13} /> Delete
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => toggleStatus(op)}
+                          className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950"
+                        >
+                          {op.status === "active" ? "Suspend" : "Reactivate"}
+                        </button>
+                        <button
+                          onClick={() => setConfirmArchive(op)}
+                          title="Archive operator (block login, keep history)"
+                          className="inline-flex items-center gap-1 text-xs rounded-lg border border-amber-200 dark:border-amber-900 px-2.5 py-1.5 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950"
+                        >
+                          <Icon name="archive" size={13} /> Archive
+                        </button>
+                        <button
+                          onClick={() => setConfirmDelete(op)}
+                          disabled={busyId === op.id}
+                          title="Delete operator permanently"
+                          className="inline-flex items-center gap-1 text-xs rounded-lg border border-rose-200 dark:border-rose-900 px-2.5 py-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 disabled:opacity-50"
+                        >
+                          <Icon name="trash" size={13} /> Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${op.status === "active" ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300" : "bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300"}`}>
-                    {op.status === "active" ? "Active" : "Suspended"}
-                  </span>
-                  <button
-                    onClick={() => toggleStatus(op)}
-                    className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950"
-                  >
-                    {op.status === "active" ? "Suspend" : "Reactivate"}
-                  </button>
-                </div>
+                {!archived ? (
+                  <div className="flex items-center gap-5 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <PermissionToggle label="Mark attendance" value={op.can_mark_attendance} onChange={() => togglePermission(op, "can_mark_attendance")} />
+                    <PermissionToggle label="Add advances" value={op.can_add_advances} onChange={() => togglePermission(op, "can_add_advances")} />
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    Login is blocked while archived. Restore this operator to change their permissions.
+                  </p>
+                )}
               </div>
-              <div className="flex items-center gap-5 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <PermissionToggle label="Mark attendance" value={op.can_mark_attendance} onChange={() => togglePermission(op, "can_mark_attendance")} />
-                <PermissionToggle label="Add advances" value={op.can_add_advances} onChange={() => togglePermission(op, "can_add_advances")} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="text-[11px] text-slate-400 leading-relaxed">
+        Suspend temporarily blocks sign-in. Archive hides the operator from the active team, blocks sign-in and keeps all history so you can restore them later. Delete permanently removes the operator login; attendance, advances, payments and the activity log are kept.
+      </p>
 
       {inviteOpen && (
         <InviteModal
@@ -103,8 +221,37 @@ export default function TeamPage({ ctx }) {
         />
       )}
 
+      <ConfirmDialog
+        open={!!confirmArchive}
+        danger={false}
+        title="Archive operator?"
+        message={`${confirmArchive?.email || "This operator"} will be blocked from signing in and moved out of the active team. Their attendance, advances and activity history are kept, and you can restore them from the Archived tab.`}
+        onCancel={() => setConfirmArchive(null)}
+        onConfirm={() => { const op = confirmArchive; setConfirmArchive(null); setArchived(op, true); }}
+      />
+
+      <PasswordConfirmDialog
+        open={!!confirmDelete}
+        name={confirmDelete?.email}
+        title="Delete operator permanently?"
+        description={(
+          <>
+            You are about to permanently delete the operator login for <span className="font-semibold text-slate-800 dark:text-slate-100">{confirmDelete?.email}</span>. They will no longer be able to sign in. Attendance, advances, payments and the activity log they recorded are kept.
+          </>
+        )}
+        warning={(
+          <>
+            <span className="font-semibold">Recommended: archive instead.</span> Archived operators are blocked from signing in but can be restored at any time — nothing is lost.
+          </>
+        )}
+        confirmLabel={busyId ? "Deleting…" : "Delete operator"}
+        wrongPasswordHint="Incorrect password. Try again, or archive the operator instead."
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => { const op = confirmDelete; setConfirmDelete(null); deleteOperator(op); }}
+      />
+
       {toast && (
-        <div className="fixed bottom-4 right-4 bg-slate-800 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg">{toast}</div>
+        <div className="fixed bottom-4 right-4 z-[60] bg-slate-800 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg">{toast}</div>
       )}
     </div>
   );

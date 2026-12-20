@@ -6,6 +6,7 @@ import { bootstrapOta } from "./lib/ota";
 import { AuthProvider, useAuth } from "./lib/AuthContext";
 import Login from "./pages/Login";
 import OperatorDashboard from "./pages/OperatorDashboard";
+import OperatorUnavailable from "./components/OperatorUnavailable";
 import Icon from "./components/Icon";
 
 /**
@@ -14,12 +15,17 @@ import Icon from "./components/Icon";
  * it simply never renders the owner shell or any salary/owner screen.
  */
 function OperatorGate() {
-  const { session, isOperator, operatorLoading, user, signOut } = useAuth();
+  const { session, operatorInfo, isOperator, operatorLoading, user, signOut } = useAuth();
 
   if (session === undefined || operatorLoading) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }
   if (!session) return <Login operatorOnly />;
+
+  // Suspended or archived operator rows stay blocked, with a clear reason.
+  if (operatorInfo && !isOperator) {
+    return <OperatorUnavailable status={operatorInfo.status} email={user?.email} onSignOut={signOut} />;
+  }
 
   // Owner credentials are deliberately rejected here: this build has no owner
   // functionality at all. The full web app remains the owner entry point.

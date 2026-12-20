@@ -23,7 +23,15 @@ they see only their assigned company. The owner web app at `/` is unchanged.
    This function verifies the caller's Supabase session, checks that the account
    is an active operator, and returns a short-lived signed download URL plus the
    SHA-256 and signature. Nobody can list or read the private bucket directly.
-3. Reload the schema cache if the Table Editor does not show `app_updates`.
+3. Run `supabase/phase9-operator-archive-activity.sql` (adds operator archive,
+   safer operator deletion and before/after Activity Log details) and deploy
+   the permanent-delete endpoint:
+
+   ```bash
+   supabase functions deploy delete-operator
+   ```
+
+4. Reload the schema cache if the Table Editor does not show `app_updates`.
 
 ### Environment variables
 
@@ -107,7 +115,7 @@ under a **higher** version number.
 | React screens, CSS, icons used in the web UI, theme behaviour, cycle display labels, reports/exports | OTA web update — no APK reinstall |
 | `app_updates` rows, notes, mandatory flag, bundle version | `npm run ota:publish` |
 | App name, `appId`/package, launcher icon, splash, Capacitor config, native plugins/permissions, Gradle/signing, `minSdk`, OTA public key, `versionCode`/`NATIVE_BUILD` | New signed APK via `npm run cap:sync` + Android Studio |
-| SQL migrations, RLS policies, Edge Functions (`invite-operator`, `app-updates`) | Supabase deploy — neither OTA nor APK |
+| SQL migrations, RLS policies, Edge Functions (`invite-operator`, `delete-operator`, `app-updates`) | Supabase deploy — neither OTA nor APK |
 
 If a web bundle requires a native feature that older APKs do not have, publish
 it with `--min-native-build N`, bump `NATIVE_BUILD` in `src/lib/otaConfig.js`
@@ -152,8 +160,15 @@ This update adds the features deferred in Phase 1:
   payment writes for that month are blocked for owners and operators alike
   until it is unlocked. Enforced by database triggers, not just the UI.
 - **Activity log:** every meaningful create/update/delete is recorded with the
-  actor, time and details. Owners see their account's log; operators see only
-  their own actions.
+  actor, time and details. Updates now keep the previous row, so the Activity
+  page shows the exact changes (`field: old → new`). One person's changes within
+  1 hour are grouped into a collapsible session — click the group to expand or
+  collapse it. Owners see their account's log; operators see only their own
+  actions.
+- **Team archive/delete:** an operator can be suspended (temporary block),
+  archived (hidden in the Archived tab, login blocked, history kept and
+  restorable) or permanently deleted (password confirmation; removes the login
+  and operator row while keeping attendance/advance/payment/activity history).
 - **Company-based employee IDs:** the owner sets each employee's ID by hand and
   it is saved exactly as typed (e.g. `LABOUR-12`). A short company prefix
   (e.g. `SBDI`) is only a fallback: employees whose ID is left blank get
@@ -198,7 +213,7 @@ Run them in this order: `schema.sql` → `admin-migration.sql` →
 → `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`
 → `phase5-owner-code.sql` → `phase6-operator-direct-access.sql`
 → `phase7-transfer-employee.sql` → `phase8-operator-ota.sql` (only when
-setting up the operator APK's self-hosted OTA).
+setting up the operator APK's self-hosted OTA) → `phase9-operator-archive-activity.sql`.
 
 Phase 3 adds late marks, per-company attendance cycles, the owner attendance
 sheet, cycle-aware reports/locks, and operator wage isolation. Operators read
@@ -233,6 +248,16 @@ transfer is one atomic database transaction — a locked cycle in the target
 company rolls the whole move back. While adding or editing an employee, a live
 warning lists existing employees with a matching/similar name and their
 company/code; duplicates are still allowed.
+
+Phase 9 adds **operator archive and permanent delete** in Team, and richer
+Activity Log details. Archive moves an operator to the Archived tab, blocks
+their login immediately and keeps all history; Restore brings them back.
+Delete asks for the owner's password, removes the operator login (via the
+`delete-operator` Edge Function) and preserves attendance, advances, payments
+and activity history. The Activity Log stores the previous row for updates so
+changes display old → new values, and groups one person's changes within an
+hour into a click-to-expand/collapse session. Deploy the new function with
+`supabase functions deploy delete-operator`.
 
 ### Testing checklist
 
@@ -296,6 +321,14 @@ company/code; duplicates are still allowed.
 23. Start adding an employee whose name matches an existing worker; confirm a
     warning lists that worker and their company/code, and that you can still
     save if it is genuinely a different person.
+24. In **Team**, edit an operator and confirm the **Activity** entry shows the
+    exact field changed as old → new. Make several edits within an hour and
+    confirm they collapse into one session; click it to expand/collapse.
+25. Archive an operator and confirm they move to **Archived**, cannot sign in
+    (owner web and APK show archived/suspended notice), and can be restored.
+    Use **Delete** with a wrong password (blocked) and the correct password
+    (operator removed; existing attendance/advance history and activity log
+    remain).
 
 ---
 

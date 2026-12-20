@@ -20,6 +20,7 @@ import CorrectionsPage from "./pages/Corrections";
 import ArchivePage from "./pages/Archive";
 import ActivityPage from "./pages/Activity";
 import OperatorDashboard from "./pages/OperatorDashboard";
+import OperatorUnavailable from "./components/OperatorUnavailable";
 
 const NAV = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
@@ -286,7 +287,7 @@ function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
 }
 
 function Gate() {
-  const { session, isPasswordRecovery, isOperator, operatorLoading } = useAuth();
+  const { session, isPasswordRecovery, isOperator, operatorInfo, operatorLoading, signOut, user } = useAuth();
   if (session === undefined) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }
@@ -303,6 +304,10 @@ function Gate() {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }
   if (isOperator) return <OperatorDashboard />;
+  // Suspended/archived operators must never fall through to the owner shell.
+  if (operatorInfo) {
+    return <OperatorUnavailable status={operatorInfo.status} email={user?.email} onSignOut={signOut} />;
+  }
   return <AppShell />;
 }
 
