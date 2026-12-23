@@ -6,7 +6,8 @@ The operator APK is a **second entry point** into the same app — same Supabase
 project, same auth, same tables, same RLS policies, same components. It is not a
 replacement app and does not create a second database. Owner credentials are
 rejected inside the APK; only accounts with a row in `operators` can log in, and
-they see only their assigned company. The owner web app at `/` is unchanged.
+they see only the companies assigned to them (switching between them with the
+in-app company switcher). The owner web app at `/` is unchanged.
 
 ### One-time Supabase setup
 
@@ -31,7 +32,16 @@ they see only their assigned company. The owner web app at `/` is unchanged.
    supabase functions deploy delete-operator
    ```
 
-4. Reload the schema cache if the Table Editor does not show `app_updates`.
+4. Run `supabase/phase10-operator-multi-company.sql` (adds multi-company
+   operator assignments and owner editing) and redeploy both operator
+   management endpoints:
+
+   ```bash
+   supabase functions deploy invite-operator
+   supabase functions deploy delete-operator
+   ```
+
+5. Reload the schema cache if the Table Editor does not show `app_updates`.
 
 ### Environment variables
 
@@ -91,7 +101,7 @@ and uploaded to your own Supabase Storage bucket:
 npm run build:operator
 SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
 SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY \
-npm run ota:publish -- 1.0.1 --notes "Fix calendar labels"
+npm run ota:publish -- 1.0.2 --notes "Multi-company operator switcher"
 ```
 
 Options: `--notes "text"`, `--mandatory`, `--min-native-build N`,
@@ -213,7 +223,8 @@ Run them in this order: `schema.sql` → `admin-migration.sql` →
 → `hotfix-log-activity.sql` → `phase3-migration.sql` → `phase4-migration.sql`
 → `phase5-owner-code.sql` → `phase6-operator-direct-access.sql`
 → `phase7-transfer-employee.sql` → `phase8-operator-ota.sql` (only when
-setting up the operator APK's self-hosted OTA) → `phase9-operator-archive-activity.sql`.
+setting up the operator APK's self-hosted OTA) → `phase9-operator-archive-activity.sql`
+→ `phase10-operator-multi-company.sql`.
 
 Phase 3 adds late marks, per-company attendance cycles, the owner attendance
 sheet, cycle-aware reports/locks, and operator wage isolation. Operators read
@@ -258,6 +269,19 @@ and activity history. The Activity Log stores the previous row for updates so
 changes display old → new values, and groups one person's changes within an
 hour into a click-to-expand/collapse session. Deploy the new function with
 `supabase functions deploy delete-operator`.
+
+Phase 10 lets one operator account manage **multiple companies**. In **Team →
+Add Operator**, choose one or more companies; **Edit companies** on an existing
+operator replaces their assignments at any time using the
+`set_operator_companies()` database function. The operator app shows a company
+switcher when more than one company is assigned and loads only the selected
+company's employees, attendance, holidays, locks, advances and correction
+requests. One permission set (mark attendance / add advances) applies across
+all assigned companies. Existing single-company operators were migrated
+automatically; suspended/archived operators still see nothing. Assignment
+additions/removals are recorded in the **Activity Log**. Run
+`supabase/phase10-operator-multi-company.sql` after Phase 9 and redeploy both
+`invite-operator` and `delete-operator`.
 
 ### Testing checklist
 
@@ -307,8 +331,8 @@ hour into a click-to-expand/collapse session. Deploy the new function with
     archive recommendation. Cancel with the wrong password, then archive
     instead and confirm no history was lost.
 19. In **Team**, add an operator by email only and confirm no email is sent.
-    Log in as that operator with `11223344` and confirm they see only their
-    assigned company.
+    Log in as that operator with `11223344` and confirm they see only the
+    company/companies assigned to them.
 20. Confirm the operator has no **Forgot password?** link; if a reset link was
     already sent, confirm setting a new password is rejected. Confirm the owner
     can still use **Forgot password?** normally.
@@ -329,6 +353,14 @@ hour into a click-to-expand/collapse session. Deploy the new function with
     Use **Delete** with a wrong password (blocked) and the correct password
     (operator removed; existing attendance/advance history and activity log
     remain).
+26. In **Team**, add or edit an operator with two or more companies and log in
+    as them with `11223344`. Confirm the operator app shows a **Company**
+    switcher, each company loads its own employees/calendar/advances, and no
+    unassigned company is visible. Confirm the same attendance/advance
+    permissions work in every assigned company, and that **Edit companies**
+    takes effect on the operator's next refresh.
+27. In **Team → Activity**, confirm adding/removing an operator's companies
+    appears as an **Operator access** entry grouped with that owner's changes.
 
 ---
 

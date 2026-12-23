@@ -21,6 +21,7 @@ const ENTITY_LABELS = {
   month_locks: "Month lock",
   correction_requests: "Correction request",
   operators: "Operator",
+  operator_companies: "Operator access",
 };
 
 const FIELD_LABELS = {
@@ -58,6 +59,7 @@ const FIELD_LABELS = {
   entity_type: "Entity type",
   can_mark_attendance: "Can mark attendance",
   can_add_advances: "Can add advances",
+  operator_id: "Operator",
 };
 
 const IGNORED_FIELDS = new Set([
@@ -226,6 +228,11 @@ function describeEntity(activity, env) {
           row.status ? STATUS_LABELS[row.status] || row.status : null,
           company?.name,
         ].filter(Boolean).join(" · "),
+      };
+    case "operator_companies":
+      return {
+        subject: company?.name || "Company",
+        detail: "Operator company access",
       };
     case "monthly_records":
       return {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
 import { currentMonthKey } from "../lib/utils";
@@ -17,9 +17,24 @@ function addOneDay(date) {
   return d.toISOString().slice(0, 10);
 }
 
+function mapCompanyRow(co) {
+  return {
+    id: co.id,
+    name: co.name,
+    location: co.location || "",
+    customCycle: !!co.custom_cycle,
+    cycleStartDay: co.cycle_start_day || 1,
+    cycleEndDay: co.cycle_end_day || 1,
+    cycleEndOffset: Number(co.cycle_end_offset || 0),
+  };
+}
+
 export default function OperatorDashboard() {
   const { operatorInfo, signOut, user } = useAuth();
-  const [company, setCompany] = useState(null);
+  const [allCompanies, setAllCompanies] = useState([]);
+  const [companiesLoading, setCompaniesLoading] = useState(true);
+  const [companiesError, setCompaniesError] = useState("");
+  const [selectedCompanyId, setSelectedCompanyId] = useState("");
   const [employees, setEmployees] = useState([]);
   const [days, setDays] = useState([]);
   const [holidays, setHolidays] = useState([]);
@@ -34,56 +49,84 @@ export default function OperatorDashboard() {
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState(null);
 
+  const requestSeq = useRef(0);
+  const selectedCompanyIdRef = useRef("");
+  const storageKey = `salarycalci.operator.company.${operatorInfo.id}`;
+
+  const company = allCompanies.find((c) => c.id === selectedCompanyId) || null;
   const cycleMonth = company ? cycleKeyForDate(company, todayISO()) : currentMonthKey();
   const { start, end } = cycleDateRange(company, cycleMonth);
   const locked = locks.some((l) => l.month === cycleMonth);
   const today = todayISO();
   const defaultAdvanceDate = today < start ? start : today > end ? end : today;
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    selectedCompanyIdRef.current = selectedCompanyId;
+  }, [selectedCompanyId]);
+
+  // Assigned companies are returned by RLS (only companies linked through
+  // operator_companies for this active operator).
+  useEffect(() => {
+    let cancelled = false;
+    setCompaniesLoading(true);
+    setCompaniesError("");
+    (async () => {
+      const { data, error: companiesQueryError } = await supabase
+        .from("companies")
+        .select("id, name, location, custom_cycle, cycle_start_day, cycle_end_day, cycle_end_offset")
+        .order("created_at");
+      if (cancelled) return;
+      if (companiesQueryError) {
+        setCompaniesError(companiesQueryError.message);
+        setAllCompanies([]);
+        setSelectedCompanyId("");
+        setCompaniesLoading(false);
+        return;
+      }
+      const mapped = (data || []).map(mapCompanyRow);
+      let stored = "";
+      try { stored = localStorage.getItem(storageKey) || ""; } catch { /* storage unavailable */ }
+      setAllCompanies(mapped);
+      setSelectedCompanyId((prev) => {
+        if (mapped.some((c) => c.id === prev)) return prev;
+        if (mapped.some((c) => c.id === stored)) return stored;
+        return mapped[0]?.id || "";
+      });
+      setCompaniesLoading(false);
+    })();
+    return () => { cancelled = true; };
+  }, [operatorInfo.id, storageKey]);
+
+  const load = useCallback(async (companyToLoad) => {
+    if (!companyToLoad) return;
+    const seq = ++requestSeq.current;
+    const companyId = companyToLoad.id;
     setLoading(true);
     setError("");
 
-    const coRes = await supabase.from("companies")
-      .select("id, name, location, custom_cycle, cycle_start_day, cycle_end_day, cycle_end_offset")
-      .eq("id", operatorInfo.company_id).single();
-    if (coRes.error) {
-      setError(coRes.error.message);
-      setLoading(false);
-      return;
-    }
-    const co = coRes.data;
-    const mappedCompany = {
-      id: co.id,
-      name: co.name,
-      location: co.location || "",
-      customCycle: !!co.custom_cycle,
-      cycleStartDay: co.cycle_start_day || 1,
-      cycleEndDay: co.cycle_end_day || 1,
-      cycleEndOffset: Number(co.cycle_end_offset || 0),
-    };
-    const month = cycleKeyForDate(mappedCompany, todayISO());
-    const range = cycleDateRange(mappedCompany, month);
+    const month = cycleKeyForDate(companyToLoad, todayISO());
+    const range = cycleDateRange(companyToLoad, month);
     const upper = addOneDay(range.end);
 
     // This RPC exposes only identity fields. The operator policy on the base
     // employees table is removed by the phase 3 migration, so wage/rate
     // columns cannot be fetched directly either.
     const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
-      supabase.rpc("get_operator_employees", { p_company_id: operatorInfo.company_id }),
-      supabase.from("attendance_days").select("*").eq("company_id", operatorInfo.company_id).gte("day", range.start).lt("day", upper),
-      supabase.from("holidays").select("*").eq("company_id", operatorInfo.company_id).gte("holiday_date", range.start).lt("holiday_date", upper),
-      supabase.from("month_locks").select("*").eq("company_id", operatorInfo.company_id).eq("month", month),
+      supabase.rpc("get_operator_employees", { p_company_id: companyId }),
+      supabase.from("attendance_days").select("*").eq("company_id", companyId).gte("day", range.start).lt("day", upper),
+      supabase.from("holidays").select("*").eq("company_id", companyId).gte("holiday_date", range.start).lt("holiday_date", upper),
+      supabase.from("month_locks").select("*").eq("company_id", companyId).eq("month", month),
       supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper),
-      supabase.from("correction_requests").select("*").eq("company_id", operatorInfo.company_id).eq("month", month).order("created_at", { ascending: false }),
+      supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", month).order("created_at", { ascending: false }),
     ]);
+
+    if (seq !== requestSeq.current) return;
 
     const err = [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
     if (err) setError(err.error.message);
     const safeEmployees = (empRows.data || []).slice().sort((a, b) => String(a.employee_code || "").localeCompare(String(b.employee_code || "")));
     const employeeIds = new Set(safeEmployees.map((e) => e.id));
 
-    setCompany(mappedCompany);
     setEmployees(safeEmployees);
     setDays(dayRows.data || []);
     setHolidays((holidayRows.data || []).map((h) => ({ ...h, companyId: h.company_id, date: h.holiday_date })));
@@ -91,9 +134,36 @@ export default function OperatorDashboard() {
     setAdvances((advanceRows.data || []).filter((a) => employeeIds.has(a.employee_id)));
     setRequests(requestRows.data || []);
     setLoading(false);
-  }, [operatorInfo.company_id, operatorInfo.owner_id]);
+  }, [operatorInfo.owner_id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    setExpandedId(null);
+    setAdvanceFor(null);
+    setCorrectionFor(null);
+    setSearch("");
+    setDays([]);
+    setHolidays([]);
+    setLocks([]);
+    setAdvances([]);
+    setRequests([]);
+    setEmployees([]);
+    setError("");
+    if (!company) {
+      requestSeq.current += 1;
+      setLoading(false);
+      return;
+    }
+    load(company);
+  }, [company, load]);
+
+  const switchCompany = (id) => {
+    if (id === selectedCompanyId) return;
+    requestSeq.current += 1;
+    selectedCompanyIdRef.current = id;
+    setLoading(true);
+    setSelectedCompanyId(id);
+    try { localStorage.setItem(storageKey, id); } catch { /* storage unavailable */ }
+  };
 
   const showToast = (msg) => {
     setToast(msg);
@@ -111,12 +181,14 @@ export default function OperatorDashboard() {
   };
 
   const saveAttendance = async (employeeId, day, { status, otHours, lateMarks, note }) => {
-    if (locked || !operatorInfo.can_mark_attendance) return;
+    if (!company || loading || locked || !operatorInfo.can_mark_attendance) return;
+    const activeCompany = company;
+    const companyId = activeCompany.id;
     return guarded(async () => {
       const mark = status === "absent" ? "absent" : "present";
       const { error: saveError } = await supabase.from("attendance_days").upsert({
         owner_id: operatorInfo.owner_id,
-        company_id: operatorInfo.company_id,
+        company_id: companyId,
         employee_id: employeeId,
         day,
         status: mark,
@@ -125,46 +197,60 @@ export default function OperatorDashboard() {
         note: note || null,
         entered_by: user.id,
       }, { onConflict: "employee_id,day" });
+      if (selectedCompanyIdRef.current !== companyId) return;
       if (saveError) { setError("Could not save attendance: " + saveError.message); return; }
       showToast("Attendance saved");
-      load();
+      load(activeCompany);
     });
   };
 
-  const addAdvance = async (employeeId, { date, amount, note }) => guarded(async () => {
-    const { error: advanceError } = await supabase.from("advances").insert({
-      user_id: operatorInfo.owner_id,
-      employee_id: employeeId,
-      date,
-      amount,
-      note: note || "Advance payment",
-      entered_by: user.id,
+  const addAdvance = async (employeeId, { date, amount, note }) => {
+    if (!company || loading || locked || !operatorInfo.can_add_advances) return;
+    const activeCompany = company;
+    const companyId = activeCompany.id;
+    return guarded(async () => {
+      const { error: advanceError } = await supabase.from("advances").insert({
+        user_id: operatorInfo.owner_id,
+        employee_id: employeeId,
+        date,
+        amount,
+        note: note || "Advance payment",
+        entered_by: user.id,
+      });
+      if (selectedCompanyIdRef.current !== companyId) return;
+      if (advanceError) { setError("Could not save advance: " + advanceError.message); return; }
+      setAdvanceFor(null);
+      showToast("Advance recorded");
+      load(activeCompany);
     });
-    if (advanceError) { setError("Could not save advance: " + advanceError.message); return; }
-    setAdvanceFor(null);
-    showToast("Advance recorded");
-    load();
-  });
+  };
 
-  const submitCorrection = async ({ employeeId, day, entityType, entityId, requestedValue, reason }) => guarded(async () => {
-    const { error: correctionError } = await supabase.from("correction_requests").insert({
-      owner_id: operatorInfo.owner_id,
-      company_id: operatorInfo.company_id,
-      employee_id: employeeId,
-      month: cycleMonth,
-      day: entityType === "attendance" ? day : null,
-      entity_type: entityType,
-      entity_id: entityId,
-      requested_value: requestedValue,
-      reason,
-      requested_by: user.id,
-      status: "pending",
+  const submitCorrection = async ({ employeeId, day, entityType, entityId, requestedValue, reason }) => {
+    if (!company) return;
+    const activeCompany = company;
+    const companyId = activeCompany.id;
+    const month = cycleKeyForDate(activeCompany, todayISO());
+    return guarded(async () => {
+      const { error: correctionError } = await supabase.from("correction_requests").insert({
+        owner_id: operatorInfo.owner_id,
+        company_id: companyId,
+        employee_id: employeeId,
+        month,
+        day: entityType === "attendance" ? day : null,
+        entity_type: entityType,
+        entity_id: entityId,
+        requested_value: requestedValue,
+        reason,
+        requested_by: user.id,
+        status: "pending",
+      });
+      if (selectedCompanyIdRef.current !== companyId) return;
+      if (correctionError) { setError("Could not send correction request: " + correctionError.message); return; }
+      setCorrectionFor(null);
+      showToast("Correction request sent to the owner");
+      load(activeCompany);
     });
-    if (correctionError) { setError("Could not send correction request: " + correctionError.message); return; }
-    setCorrectionFor(null);
-    showToast("Correction request sent to the owner");
-    load();
-  });
+  };
 
   if (operatorInfo.status === "suspended") {
     return (
@@ -182,21 +268,26 @@ export default function OperatorDashboard() {
   const filteredEmployees = employees.filter((e) =>
     !q || e.name?.toLowerCase().includes(q) || (e.employee_code || "").toLowerCase().includes(q)
   );
+  const showNoCompany = !companiesLoading && !companiesError && allCompanies.length === 0;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between px-4 sm:px-6 h-16 max-w-3xl mx-auto">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 font-bold text-sm">₹</div>
-            <div className="leading-tight">
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{company?.name || "Loading…"}</p>
-              <p className="text-[11px] text-slate-400">
-                Attendance · {cycleDisplayMonth(company, cycleMonth)} <span className="hidden sm:inline">({start} → {end})</span>
+            <div className="leading-tight min-w-0">
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                {company?.name || (companiesLoading ? "Loading…" : "No company assigned")}
+              </p>
+              <p className="text-[11px] text-slate-400 truncate">
+                {company
+                  ? <>Attendance · {cycleDisplayMonth(company, cycleMonth)} <span className="hidden sm:inline">({start} → {end})</span></>
+                  : "Attendance"}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <ThemeSelector compact />
             <button onClick={signOut} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center gap-1">
               <Icon name="logout" size={14} /> <span className="hidden sm:inline">Sign out</span>
@@ -207,15 +298,44 @@ export default function OperatorDashboard() {
 
       <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
         <UpdateBanner />
-        {loading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
-        {error && <p className="text-sm text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-4 py-2.5">{error}</p>}
-        {locked && (
+        {allCompanies.length > 1 && (
+          <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3">
+            <Icon name="building" size={16} className="text-slate-400 shrink-0" />
+            <label htmlFor="operator-company-switcher" className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
+              Company
+            </label>
+            <select
+              id="operator-company-switcher"
+              value={selectedCompanyId}
+              onChange={(e) => switchCompany(e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600"
+            >
+              {allCompanies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <span className="text-[11px] text-slate-400 shrink-0">{allCompanies.length} assigned</span>
+          </div>
+        )}
+        {showNoCompany && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-8 text-center">
+            <div className="w-10 h-10 mx-auto rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+              <Icon name="building" size={20} />
+            </div>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No company is assigned to this operator account yet.</p>
+            <p className="text-xs text-slate-400 mt-1">Ask your owner to assign at least one company in Team, then sign in again.</p>
+          </div>
+        )}
+        {companiesLoading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
+        {!companiesLoading && (companiesError || error) && (
+          <p className="text-sm text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-4 py-2.5">{companiesError || error}</p>
+        )}
+        {!companiesLoading && company && loading && <p className="text-center text-sm text-slate-400 py-10">Loading…</p>}
+        {company && !loading && locked && (
           <div className="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950 border border-rose-100 dark:border-rose-900 rounded-xl px-4 py-3">
             <Icon name="lock" size={15} /> {cycleDisplayMonth(company, cycleMonth)} is locked by the owner. You can view records but cannot make changes.
           </div>
         )}
 
-        {!loading && employees.length > 0 && (
+        {company && !loading && employees.length > 0 && (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
               <div className="relative">
@@ -273,7 +393,7 @@ export default function OperatorDashboard() {
                           <AttendanceGrid
                             employee={{ id: e.id }}
                             company={company}
-                            companyId={operatorInfo.company_id}
+                            companyId={company.id}
                             month={cycleMonth}
                             days={employeeDays.map((d) => ({
                               id: d.id, employeeId: d.employee_id, day: d.day,
@@ -301,11 +421,11 @@ export default function OperatorDashboard() {
           </div>
         )}
 
-        {!loading && employees.length === 0 && (
+        {company && !loading && employees.length === 0 && (
           <p className="text-center text-sm text-slate-400 py-10">No employees have been added to this company yet.</p>
         )}
 
-        {requests.length > 0 && (
+        {company && !loading && requests.length > 0 && (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-5">
             <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">Your correction requests</h3>
             <div className="space-y-2">
@@ -320,7 +440,7 @@ export default function OperatorDashboard() {
         )}
       </main>
 
-      {advanceFor && (
+      {advanceFor && company && (
         <Modal open onClose={() => setAdvanceFor(null)} title={`Advance — ${advanceFor.name}`}>
           <AdvanceForm
             defaultDate={defaultAdvanceDate}
@@ -330,7 +450,7 @@ export default function OperatorDashboard() {
         </Modal>
       )}
 
-      {correctionFor && (
+      {correctionFor && company && (
         <Modal open onClose={() => setCorrectionFor(null)} title="Request a Correction">
           <CorrectionRequestForm
             initial={{

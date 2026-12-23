@@ -47,8 +47,8 @@ export function AuthProvider({ children }) {
 
   // Find out whether this login is a restricted factory/site operator
   // account rather than a normal owner account. A row here means yes --
-  // and tells us exactly which one company and which actions they're
-  // allowed to perform.
+  // and tells us which actions they're allowed to perform across their
+  // assigned companies (loaded separately under RLS).
   useEffect(() => {
     const userId = session?.user?.id;
     if (!userId) {
@@ -59,7 +59,7 @@ export function AuthProvider({ children }) {
     setOperatorLoading(true);
     supabase
       .from("operators")
-      .select("id, owner_id, company_id, status, can_mark_attendance, can_add_advances")
+      .select("id, owner_id, status, can_mark_attendance, can_add_advances")
       .eq("id", userId)
       .maybeSingle()
       .then(({ data, error }) => {

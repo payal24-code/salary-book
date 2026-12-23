@@ -18,6 +18,7 @@ export default function TeamPage({ ctx }) {
   const [operators, setOperators] = useState([]);
   const [loading, setLoading] = useState(true);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [editCompaniesFor, setEditCompaniesFor] = useState(null);
   const [tab, setTab] = useState("active");
   const [confirmArchive, setConfirmArchive] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -26,9 +27,21 @@ export default function TeamPage({ ctx }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase.from("operators").select("*").order("created_at", { ascending: false });
-    if (error) console.error(error);
-    setOperators(data || []);
+    const [operatorsRes, assignmentsRes] = await Promise.all([
+      supabase.from("operators").select("*").order("created_at", { ascending: false }),
+      supabase.from("operator_companies").select("operator_id, company_id").order("created_at"),
+    ]);
+    if (operatorsRes.error) console.error(operatorsRes.error);
+    if (assignmentsRes.error) console.error(assignmentsRes.error);
+    const assignmentsByOperator = new Map();
+    for (const row of assignmentsRes.data || []) {
+      if (!assignmentsByOperator.has(row.operator_id)) assignmentsByOperator.set(row.operator_id, []);
+      assignmentsByOperator.get(row.operator_id).push(row.company_id);
+    }
+    setOperators((operatorsRes.data || []).map((op) => ({
+      ...op,
+      companyIds: assignmentsByOperator.get(op.id) || (op.company_id ? [op.company_id] : []),
+    })));
     setLoading(false);
   }, []);
 
@@ -95,7 +108,7 @@ export default function TeamPage({ ctx }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Team</h1>
-          <p className="text-sm text-slate-400 mt-0.5">Operator logins for factory/site staff — restricted to one company each</p>
+          <p className="text-sm text-slate-400 mt-0.5">Operator logins for factory/site staff — assign one or more companies; operators switch between them</p>
         </div>
         <button
           onClick={() => setInviteOpen(true)}
@@ -120,7 +133,7 @@ export default function TeamPage({ ctx }) {
       {!loading && tab === "active" && activeOperators.length === 0 && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-10 text-center">
           <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">No operators added yet.</p>
-          <p className="text-xs text-slate-400">Add an operator to let them mark attendance and record advances for one of your companies, without seeing anything else. Their password is 11223344.</p>
+          <p className="text-xs text-slate-400">Add an operator to let them mark attendance and record advances for one or more of your companies, without seeing anything else. Their password is 11223344.</p>
         </div>
       )}
 
@@ -134,7 +147,10 @@ export default function TeamPage({ ctx }) {
       {!loading && visibleOperators.length > 0 && (
         <div className="space-y-3">
           {visibleOperators.map((op) => {
-            const company = companies.find((c) => c.id === op.company_id || c.id === op.companyId);
+            const assignedIds = op.companyIds || [];
+            const assignedCompanies = assignedIds
+              .map((id) => companies.find((c) => c.id === id))
+              .filter(Boolean);
             const archived = op.status === "archived";
             return (
               <div key={op.id} className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4 sm:p-5 ${archived ? "opacity-90" : ""}`}>
@@ -142,7 +158,9 @@ export default function TeamPage({ ctx }) {
                   <div>
                     <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{op.email}</p>
                     <p className="text-xs text-slate-400">
-                      {company?.name || "Unknown company"}
+                      {assignedCompanies.length > 0
+                        ? assignedCompanies.map((c) => c.name).join(" · ")
+                        : "No companies assigned"}
                       {archived && op.archived_at ? ` · Archived ${fmtDate(op.archived_at)}` : ""}
                     </p>
                   </div>
@@ -169,6 +187,13 @@ export default function TeamPage({ ctx }) {
                     ) : (
                       <>
                         <button
+                          onClick={() => setEditCompaniesFor(op)}
+                          title="Edit assigned companies"
+                          className="inline-flex items-center gap-1 text-xs rounded-lg border border-indigo-200 dark:border-indigo-900 px-2.5 py-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950"
+                        >
+                          <Icon name="building" size={13} /> Edit companies
+                        </button>
+                        <button
                           onClick={() => toggleStatus(op)}
                           className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950"
                         >
@@ -194,9 +219,10 @@ export default function TeamPage({ ctx }) {
                   </div>
                 </div>
                 {!archived ? (
-                  <div className="flex items-center gap-5 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-x-5 gap-y-2 flex-wrap mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                     <PermissionToggle label="Mark attendance" value={op.can_mark_attendance} onChange={() => togglePermission(op, "can_mark_attendance")} />
                     <PermissionToggle label="Add advances" value={op.can_add_advances} onChange={() => togglePermission(op, "can_add_advances")} />
+                    <span className="text-[11px] text-slate-400 sm:ml-auto">One permission set for all assigned companies</span>
                   </div>
                 ) : (
                   <p className="text-xs text-slate-400 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -218,6 +244,15 @@ export default function TeamPage({ ctx }) {
           companies={companies}
           onClose={() => setInviteOpen(false)}
           onAdded={() => { setInviteOpen(false); showToast("Operator added — log in with password 11223344."); load(); }}
+        />
+      )}
+
+      {editCompaniesFor && (
+        <EditCompaniesModal
+          operator={editCompaniesFor}
+          companies={companies}
+          onClose={() => setEditCompaniesFor(null)}
+          onSaved={() => { setEditCompaniesFor(null); showToast("Companies updated"); load(); }}
         />
       )}
 
@@ -268,16 +303,40 @@ function PermissionToggle({ label, value, onChange }) {
   );
 }
 
+function CompanyChecklist({ companies, selectedIds, onToggle }) {
+  return (
+    <div className="space-y-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-2 max-h-44 overflow-y-auto">
+      {companies.map((c) => (
+        <label key={c.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={selectedIds.includes(c.id)}
+            onChange={() => onToggle(c.id)}
+            className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 accent-indigo-600"
+          />
+          <span className="truncate">{c.name}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function InviteModal({ companies, onClose, onAdded }) {
-  const [companyId, setCompanyId] = useState(companies[0]?.id || "");
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState(() => (companies[0]?.id ? [companies[0].id] : []));
   const [email, setEmail] = useState("");
   const [canMarkAttendance, setCanMarkAttendance] = useState(true);
   const [canAddAdvances, setCanAddAdvances] = useState(true);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
+  const toggleCompany = (id) => {
+    setSelectedCompanyIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const submit = async () => {
-    if (!email.trim() || !companyId) return setError("Email and company are required.");
+    if (!email.trim() || selectedCompanyIds.length === 0) {
+      return setError("Email and at least one company are required.");
+    }
     setSending(true);
     setError("");
     try {
@@ -285,7 +344,7 @@ function InviteModal({ companies, onClose, onAdded }) {
       const { data, error: fnError } = await supabase.functions.invoke("invite-operator", {
         body: {
           email: email.trim(),
-          companyId,
+          companyIds: selectedCompanyIds,
           canMarkAttendance,
           canAddAdvances,
           redirectTo: window.location.origin,
@@ -304,21 +363,20 @@ function InviteModal({ companies, onClose, onAdded }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-900 w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl shadow-xl p-5">
+      <div className="bg-white dark:bg-slate-900 w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl shadow-xl p-5 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">Add Operator</h3>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><Icon name="x" size={18} /></button>
         </div>
 
-        <label className="block mb-3">
-          <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Company</span>
-          <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm">
-            {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+        <div className="mb-3">
+          <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Companies</span>
+          <CompanyChecklist companies={companies} selectedIds={selectedCompanyIds} onToggle={toggleCompany} />
+          <span className="block text-[11px] text-slate-400 mt-1">Select one or more companies. You can change this later with Edit companies.</span>
+        </div>
         <label className="block mb-3">
           <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Operator email</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="factory@example.com" className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm" />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="factory@example.com" className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm dark:bg-slate-950 dark:text-slate-100" />
         </label>
 
         <div className="flex items-center gap-5 mb-4">
@@ -327,7 +385,7 @@ function InviteModal({ companies, onClose, onAdded }) {
         </div>
 
         <p className="text-xs text-slate-400 mb-2">
-          They'll be locked to this one company only, and can never see your other companies or any other data.
+          They'll only see the selected companies and can switch between them in the operator app. They can never see your other companies or any other data, and these permissions apply to every assigned company.
         </p>
         <p className="text-xs text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950 rounded-lg px-3 py-2 mb-4">
           No email is sent. Give them this password: <span className="font-semibold">11223344</span>. They cannot change or reset it.
@@ -339,6 +397,62 @@ function InviteModal({ companies, onClose, onAdded }) {
           <button onClick={onClose} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm text-slate-700 dark:text-slate-200">Cancel</button>
           <button onClick={submit} disabled={sending} className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-50">
             {sending ? "Adding…" : "Add Operator"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EditCompaniesModal({ operator, companies, onClose, onSaved }) {
+  const companyIds = new Set(companies.map((c) => c.id));
+  const [selectedIds, setSelectedIds] = useState(() => (operator.companyIds || []).filter((id) => companyIds.has(id)));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const toggleCompany = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const submit = async () => {
+    if (selectedIds.length === 0) return setError("Select at least one company for this operator.");
+    setSaving(true);
+    setError("");
+    try {
+      const { error: rpcError } = await supabase.rpc("set_operator_companies", {
+        p_operator_id: operator.id,
+        p_company_ids: selectedIds,
+      });
+      if (rpcError) throw rpcError;
+      onSaved();
+    } catch (err) {
+      setError(err.message || "Could not update companies.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl shadow-xl p-5 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">Edit companies</h3>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><Icon name="x" size={18} /></button>
+        </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+          Choose which companies <span className="font-medium text-slate-700 dark:text-slate-200">{operator.email}</span> can access. Their attendance and advance permissions stay the same across all selected companies.
+        </p>
+
+        <CompanyChecklist companies={companies} selectedIds={selectedIds} onToggle={toggleCompany} />
+        <span className="block text-[11px] text-slate-400 mt-2">Changes take effect the next time the operator opens or refreshes the app. Removing a company only removes access; its data is never deleted.</span>
+
+        {error && <p className="text-xs text-rose-600 dark:text-rose-400 mt-4">{error}</p>}
+
+        <div className="flex justify-end gap-2 mt-5">
+          <button onClick={onClose} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm text-slate-700 dark:text-slate-200">Cancel</button>
+          <button onClick={submit} disabled={saving} className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-50">
+            {saving ? "Saving…" : "Save companies"}
           </button>
         </div>
       </div>

@@ -8,7 +8,8 @@
 // NULL (phase9 migration), so history is kept after the login is removed.
 //
 // Deploy with:  supabase functions deploy delete-operator
-// Requires:     supabase/phase9-operator-archive-activity.sql
+// Requires:     supabase/phase9-operator-archive-activity.sql,
+//               supabase/phase10-operator-multi-company.sql
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -59,7 +60,7 @@ Deno.serve(async (req) => {
     // admin), so finding the row here is also the authorization check.
     const { data: operator, error: lookupError } = await callerClient
       .from("operators")
-      .select("id, owner_id, company_id, email, status")
+      .select("id, owner_id, email, status")
       .eq("id", operatorId)
       .maybeSingle();
 

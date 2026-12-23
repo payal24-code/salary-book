@@ -2,15 +2,20 @@
 //
 // Creates an operator login directly from the owner's email entry. No invite
 // email is sent and the operator never sets a password — the fixed default is
-// below. This is the ONLY place the service-role key is used; it never reaches
-// the browser. The caller's own JWT is verified first, and the company is
-// checked against the owner before anything is created.
+// below. The caller's own JWT is used for the operator and company-assignment
+// writes (so RLS and the Activity Log see the owner as the actor); the
+// service-role key is only used to create/roll back the auth login.
+//
+// Accepts { email, companyIds: string[], canMarkAttendance, canAddAdvances }.
+// `companyId` is still accepted as a single-company fallback for older clients.
 //
 // Deploy with:  supabase functions deploy invite-operator
+// Requires:     supabase/phase10-operator-multi-company.sql
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const OPERATOR_PASSWORD = "11223344";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -29,9 +34,27 @@ Deno.serve(async (req) => {
       return json({ error: "Missing auth token." }, 401);
     }
 
-    const { email, companyId, canMarkAttendance, canAddAdvances } = await req.json();
-    if (!email || !companyId) {
-      return json({ error: "email and companyId are required." }, 400);
+    const body = await req.json().catch(() => ({}));
+    const email = String(body.email || "").trim();
+    const canMarkAttendance = body.canMarkAttendance;
+    const canAddAdvances = body.canAddAdvances;
+    const rawCompanyIds = Array.isArray(body.companyIds)
+      ? body.companyIds
+      : body.companyId
+        ? [body.companyId]
+        : [];
+    const companyIds = [...new Set(
+      rawCompanyIds
+        .filter((id) => typeof id === "string")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    )];
+
+    if (!email || companyIds.length === 0) {
+      return json({ error: "email and at least one company are required." }, 400);
+    }
+    if (!companyIds.every((id) => UUID_RE.test(id))) {
+      return json({ error: "One or more company IDs are invalid." }, 400);
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -50,18 +73,21 @@ Deno.serve(async (req) => {
     }
     const ownerId = userData.user.id;
 
-    const { data: company, error: companyError } = await callerClient
+    const { data: companyRows, error: companyError } = await callerClient
       .from("companies")
       .select("id, name, user_id")
-      .eq("id", companyId)
-      .single();
+      .in("id", companyIds);
 
-    if (companyError || !company) {
-      return json({ error: "Company not found, or you do not own it." }, 403);
+    if (companyError) {
+      console.error("company lookup failed", companyError);
+      return json({ error: "Could not verify the selected companies." }, 500);
     }
-    if (company.user_id !== ownerId) {
-      return json({ error: "You can only add an operator for a company you own." }, 403);
+
+    const foundCompanies = companyRows || [];
+    if (foundCompanies.length !== companyIds.length || foundCompanies.some((c) => c.user_id !== ownerId)) {
+      return json({ error: "One or more companies were not found, or you do not own them." }, 403);
     }
+    const companyById = new Map(foundCompanies.map((c) => [c.id, c]));
 
     // Service-role client: safe now because ownership was verified above.
     const adminClient = createClient(supabaseUrl, serviceKey);
@@ -69,7 +95,7 @@ Deno.serve(async (req) => {
     // email_confirm: true marks the account ready immediately. No email is
     // sent, so the operator just logs in with the owner-given password.
     const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-      email: String(email).trim(),
+      email,
       password: OPERATOR_PASSWORD,
       email_confirm: true,
     });
@@ -86,11 +112,10 @@ Deno.serve(async (req) => {
 
     const newUserId = created.user.id;
 
-    const { error: insertError } = await adminClient.from("operators").insert({
+    const { error: insertError } = await callerClient.from("operators").insert({
       id: newUserId,
       owner_id: ownerId,
-      company_id: companyId,
-      email: String(email).trim(),
+      email,
       can_mark_attendance: canMarkAttendance !== false,
       can_add_advances: canAddAdvances !== false,
       status: "active",
@@ -102,10 +127,27 @@ Deno.serve(async (req) => {
       return json({ error: `Could not save operator record: ${insertError.message}` }, 500);
     }
 
+    const { error: assignmentError } = await callerClient.from("operator_companies").insert(
+      companyIds.map((companyId) => ({
+        operator_id: newUserId,
+        company_id: companyId,
+        owner_id: ownerId,
+      })),
+    );
+
+    if (assignmentError) {
+      // Roll back both the operator row and the login if assignments fail.
+      await adminClient.from("operators").delete().eq("id", newUserId);
+      await adminClient.auth.admin.deleteUser(newUserId);
+      return json({ error: `Could not assign companies: ${assignmentError.message}` }, 500);
+    }
+
+    const companyNames = companyIds.map((id) => companyById.get(id)?.name).filter(Boolean);
     return json({
       success: true,
       operatorId: newUserId,
-      companyName: company.name,
+      companyName: companyNames[0] || "",
+      companyNames,
       password: OPERATOR_PASSWORD,
     });
   } catch (err) {
