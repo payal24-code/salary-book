@@ -12,7 +12,21 @@ export function isNative() {
 
 export async function getUpdater() {
   const { CapacitorUpdater } = await import("@capgo/capacitor-updater");
-  return CapacitorUpdater;
+  // Capacitor plugin objects are Proxies whose `get` trap turns ANY property
+  // (including `then`) into a native method call. Returning that Proxy from an
+  // async function makes Promise resolution treat it as a thenable and call
+  // `CapacitorUpdater.then()` → "UNIMPLEMENTED on android", silently breaking
+  // notifyAppReady, OTA checks and downloads. Wrap the methods in a plain
+  // object instead so the proxy is never awaited.
+  return {
+    notifyAppReady: (...args) => CapacitorUpdater.notifyAppReady(...args),
+    addListener: (...args) => CapacitorUpdater.addListener(...args),
+    list: (...args) => CapacitorUpdater.list(...args),
+    download: (...args) => CapacitorUpdater.download(...args),
+    next: (...args) => CapacitorUpdater.next(...args),
+    set: (...args) => CapacitorUpdater.set(...args),
+    getNextBundle: (...args) => CapacitorUpdater.getNextBundle(...args),
+  };
 }
 
 export async function isOnline() {
@@ -30,9 +44,9 @@ export async function applySystemUi(resolved) {
     // Do not overlay the WebView: the phone's status bar (time/battery)
     // must sit above the app content, not on top of it.
     await StatusBar.setOverlaysWebView({ overlay: false });
-    // Style.DARK = dark icons for a light background; Style.LIGHT = light
-    // icons for a dark background.
-    await StatusBar.setStyle({ style: resolved === "dark" ? Style.LIGHT : Style.DARK });
+    // Style.Dark = dark icons for a light background; Style.Light = light
+    // icons for a dark background. Capacitor 9 enum keys are capitalized.
+    await StatusBar.setStyle({ style: resolved === "dark" ? Style.Light : Style.Dark });
     await StatusBar.setBackgroundColor({ color: resolved === "dark" ? "#020617" : "#4F46E5" });
   } catch (error) {
     console.warn("StatusBar update failed", error);

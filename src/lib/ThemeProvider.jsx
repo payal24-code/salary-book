@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ThemeContext, THEME_KEY, THEME_MODES, systemPrefersDark } from "./theme";
-import { applySystemUi } from "./nativeBridge";
+import { applySystemUi, isNative } from "./nativeBridge";
 
 function readStoredMode() {
   try {
@@ -38,6 +38,9 @@ export default function ThemeProvider({ children }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    // Android 15 edge-to-edge can place the status bar over the top of the
+    // WebView even with setOverlaysWebView(false). CSS reserves the safe area.
+    if (isNative()) root.classList.add("cap-native");
     root.classList.toggle("dark", resolved === "dark");
     root.style.colorScheme = resolved;
     const meta = document.querySelector('meta[name="theme-color"]');
