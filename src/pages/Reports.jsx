@@ -5,7 +5,7 @@ import { inr } from "../lib/utils";
 import { cycleDisplayLabel, cycleDisplayMonth } from "../lib/attendance";
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
 import { downloadSalarySlip } from "../lib/pdf";
-import { downloadExcelReport, downloadAttendanceReport } from "../lib/excel";
+import ExcelExportDialog from "../components/ExcelExportDialog";
 
 export default function ReportsPage({ ctx }) {
   const {
@@ -17,6 +17,7 @@ export default function ReportsPage({ ctx }) {
   const [worker, setWorker] = useState("all");
   const [grouping, setGrouping] = useState("daily");
   const [slipEmployee, setSlipEmployee] = useState(employees[0]?.id || "");
+  const [exportDialog, setExportDialog] = useState(null);
 
   useEffect(() => { setWorker("all"); }, [company]);
 
@@ -55,13 +56,23 @@ export default function ReportsPage({ ctx }) {
 
   const companyLabel = company === "all" ? "All Companies" : companies.find((c) => c.id === company)?.name || "Report";
   const workerLabel = worker === "all" ? "All Workers" : employees.find((e) => e.id === worker)?.name || "Worker";
-  const groupingLabel = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" }[grouping];
   const scopeMonthLabel = cycleDisplayLabel(labelCompany, month);
   const slipMonthLabel = cycleDisplayLabel(slipCo || labelCompany, month);
 
+  const summaryArgs = {
+    companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor,
+    paymentsForMonth, month, attendanceDays, holidays,
+  };
+
   const handleAttendanceDownload = () => {
-    downloadAttendanceReport({ rows: attendanceRows, scopeLabel: `${companyLabel}_${workerLabel}`, monthLabel: scopeMonthLabel, groupingLabel });
-    pushToast("Attendance report downloaded");
+    setExportDialog({
+      scopeLabel: `${companyLabel}_${workerLabel}`,
+      monthLabel: scopeMonthLabel,
+      summaryArgs: {
+        ...summaryArgs,
+        employees: worker === "all" ? scopedEmployees : scopedEmployees.filter((e) => e.id === worker),
+      },
+    });
   };
 
   const handleSlipDownload = () => {
@@ -77,8 +88,11 @@ export default function ReportsPage({ ctx }) {
   };
 
   const handleExcelDownload = () => {
-    downloadExcelReport({ monthLabel: scopeMonthLabel, scopeLabel: companyLabel, employees: scopedEmployees, companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, paymentsForMonth, month });
-    pushToast("Excel report downloaded");
+    setExportDialog({
+      scopeLabel: companyLabel,
+      monthLabel: scopeMonthLabel,
+      summaryArgs: { ...summaryArgs, employees: scopedEmployees },
+    });
   };
 
   return (
@@ -171,14 +185,14 @@ export default function ReportsPage({ ctx }) {
             )}
           </table>
         </div>
-        {attendanceRows.length > 200 && <p className="text-[11px] text-slate-400 mt-2">Showing the first 200 rows on screen. Export includes all {attendanceRows.length} rows.</p>}
+        {attendanceRows.length > 200 && <p className="text-[11px] text-slate-400 mt-2">Showing the first 200 daily rows on screen. Excel export is one summary row per employee.</p>}
         {company === "all" && selectedCompany?.customCycle === undefined && (
           <p className="text-[11px] text-slate-400 mt-2">Each company follows its own attendance cycle when one is configured.</p>
         )}
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4">
-        <ReportCard icon="fileSheet" title="Excel Report" desc="Export attendance, OT, late charges, advance used, payments and carried-forward balances.">
+        <ReportCard icon="fileSheet" title="Excel Report" desc="One row per employee with present days, combined OT hours and the columns you choose.">
           <p className="text-xs text-slate-400 mb-3">Scope: {companyLabel} · {scopeMonthLabel}</p>
           <Button className="w-full" variant="secondary" onClick={handleExcelDownload}><Icon name="download" size={15} /> Export Excel</Button>
         </ReportCard>
@@ -240,6 +254,18 @@ export default function ReportsPage({ ctx }) {
             <div className="border-t border-slate-100 dark:border-slate-800 pt-2"><Row label="Net Outstanding" value={inr(slipData.gross - (slipData.lateCharge || 0) - slipDeduction - slipAdv - slipPay)} bold tone="rose" /></div>
           </div>
         </div>
+      )}
+
+      {exportDialog && (
+        <ExcelExportDialog
+          open
+          onClose={() => setExportDialog(null)}
+          scopeLabel={exportDialog.scopeLabel}
+          monthLabel={exportDialog.monthLabel}
+          summaryArgs={exportDialog.summaryArgs}
+          onExported={(rowCount, columnCount) =>
+            pushToast(`Excel downloaded · ${rowCount} employee${rowCount === 1 ? "" : "s"} · ${columnCount} column${columnCount === 1 ? "" : "s"}`)}
+        />
       )}
     </div>
   );

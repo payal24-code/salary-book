@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { cycleDateRange } from "./attendance.js";
 
 function saveSheet(rows, sheetName, fileName) {
   const worksheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Message: "No records for this selection" }]);
@@ -11,75 +12,121 @@ function safeName(value) {
   return String(value || "Report").replace(/\s+/g, "_").replace(/[^A-Za-z0-9_-]/g, "");
 }
 
-/** Exports attendance/OT/advances/payments for the given scope to a real .xlsx file. */
-export function downloadExcelReport({ monthLabel, scopeLabel, employees, companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, paymentsForMonth, month }) {
-  const rows = employees.map((e) => {
+/** Single source of truth for the owner's Excel column chooser and file output. */
+export const EXCEL_COLUMN_GROUPS = [
+  {
+    label: "Identity",
+    columns: [
+      { key: "employeeId", label: "Employee ID" },
+      { key: "employee", label: "Employee Name" },
+      { key: "company", label: "Company" },
+    ],
+  },
+  {
+    label: "Employee rates",
+    columns: [
+      { key: "dailyWage", label: "Daily Wage" },
+      { key: "otRate", label: "OT Rate" },
+    ],
+  },
+  {
+    label: "Attendance",
+    columns: [
+      { key: "presentDays", label: "Present Days" },
+      { key: "absentDays", label: "Absent Days" },
+      { key: "otHours", label: "OT Hours" },
+      { key: "lateMarks", label: "Late Marks" },
+    ],
+  },
+  {
+    label: "Salary",
+    columns: [
+      { key: "basic", label: "Basic Salary" },
+      { key: "otPay", label: "Overtime Salary" },
+      { key: "gross", label: "Gross Salary" },
+      { key: "lateCharge", label: "Late Mark Charges" },
+      { key: "netPayable", label: "Salary After Late Marks" },
+    ],
+  },
+  {
+    label: "Deductions & payments",
+    columns: [
+      { key: "deduction", label: "Deductions" },
+      { key: "advanceUsed", label: "Advance Used This Cycle" },
+      { key: "advanceBalance", label: "Unused Advance Carried Forward" },
+      { key: "payments", label: "Payments" },
+      { key: "outstanding", label: "Outstanding" },
+    ],
+  },
+];
+
+export const EXCEL_COLUMNS = EXCEL_COLUMN_GROUPS.flatMap((group) => group.columns);
+export const DEFAULT_EXCEL_COLUMNS = ["employeeId", "employee"];
+
+/**
+ * Builds one summary row per employee for the selected cycle: present days,
+ * combined OT hours, rates, earnings, deductions and balances.
+ */
+export function buildEmployeeSummaryRows({
+  employees,
+  companies,
+  grossFor,
+  deductionFor,
+  advanceAppliedFor,
+  advanceBalanceFor,
+  paymentsForMonth,
+  month,
+  attendanceDays = [],
+  holidays = [],
+}) {
+  return employees.map((e) => {
     const co = companies.find((c) => c.id === e.companyId);
     const g = grossFor(e.id, month);
     const deduction = deductionFor(e.id, month);
     const adv = advanceAppliedFor(e.id, month);
     const balance = advanceBalanceFor(e.id);
     const pay = paymentsForMonth(e.id, month).reduce((s, x) => s + x.amount, 0);
+    const holidayDates = new Set(holidays
+      .filter((h) => h.companyId === e.companyId)
+      .map((h) => h.date));
+    const { start, end } = cycleDateRange(co, month);
+    const absentDays = attendanceDays.filter((d) =>
+      d.employeeId === e.id && d.day >= start && d.day <= end
+      && d.status === "absent" && !holidayDates.has(d.day)).length;
+
     return {
-      "Employee ID": e.code || "",
-      Employee: e.name,
-      Company: co?.name || "",
-      "Present Days": g.presentDays,
-      "OT Hours": g.otHours,
-      "Late Marks": g.lateMarks || 0,
-      "Basic Salary": g.basic,
-      "Overtime Salary": g.ot,
-      "Gross Salary": g.gross,
-      "Late Mark Charges": g.lateCharge || 0,
-      "Salary After Late Marks": g.netPayable ?? g.gross - (g.lateCharge || 0),
-      Deductions: deduction,
-      "Advance Used This Cycle": adv,
-      "Unused Advance Carried Forward": balance,
-      Payments: pay,
-      Outstanding: g.gross - (g.lateCharge || 0) - deduction - adv - pay,
+      employeeId: e.code || "",
+      employee: e.name,
+      company: co?.name || "",
+      dailyWage: Number(e.dailyWage) || 0,
+      otRate: Number(e.otRate) || 0,
+      presentDays: g.presentDays,
+      absentDays,
+      otHours: g.otHours,
+      lateMarks: g.lateMarks || 0,
+      basic: g.basic,
+      otPay: g.ot,
+      gross: g.gross,
+      lateCharge: g.lateCharge || 0,
+      netPayable: g.netPayable ?? g.gross - (g.lateCharge || 0),
+      deduction,
+      advanceUsed: adv,
+      advanceBalance: balance,
+      payments: pay,
+      outstanding: g.gross - (g.lateCharge || 0) - deduction - adv - pay,
     };
   });
-
-  saveSheet(rows, "Report", `Salary_Report_${safeName(scopeLabel)}_${safeName(monthLabel)}.xlsx`);
 }
 
-/** Exports the daily/weekly/monthly attendance-and-salary rows shown on screen. */
-export function downloadAttendanceReport({ rows, scopeLabel, monthLabel, groupingLabel }) {
-  const data = rows.map((r) => ({
-    Period: r.periodLabel,
-    "Employee ID": r.employeeId,
-    Employee: r.employee,
-    Company: r.company,
-    Status: r.status || "",
-    "Present Days": r.presentDays,
-    "Absent Days": r.absentDays,
-    "OT Hours": r.otHours,
-    "Late Marks": r.lateMarks,
-    "Basic Salary": r.basic,
-    "Overtime Salary": r.otPay,
-    "Gross Salary": r.basic + r.otPay,
-    "Late Mark Charges": r.lateCharge,
-    "Net Salary Earned": r.salaryEarned,
-  }));
-  saveSheet(data, "Attendance", `Attendance_${safeName(groupingLabel)}_${safeName(scopeLabel)}_${safeName(monthLabel)}.xlsx`);
+/** Keeps only the chosen columns, in the same order as the chooser. */
+export function selectExcelColumns(rows, columns) {
+  const chosen = EXCEL_COLUMNS.filter((c) => columns.includes(c.key));
+  return rows.map((row) =>
+    Object.fromEntries(chosen.map((c) => [c.label, row[c.key] ?? ""])));
 }
 
-/** Exports a day-by-day attendance sheet for one company or one worker. */
-export function downloadAttendanceSheet({ rows, scopeLabel, monthLabel, rangeLabel }) {
-  const data = rows.map((r) => ({
-    Date: r.period,
-    "Employee ID": r.employeeId,
-    Employee: r.employee,
-    Company: r.company,
-    Status: r.status,
-    "Present Days": r.presentDays,
-    "OT Hours": r.otHours,
-    "Late Marks": r.lateMarks,
-    "Basic Salary": r.basic,
-    "Overtime Salary": r.otPay,
-    "Late Mark Charges": r.lateCharge,
-    "Net Salary Earned": r.salaryEarned,
-  }));
-  const rangePart = rangeLabel ? `_${safeName(rangeLabel)}` : "";
-  saveSheet(data, "Attendance Sheet", `Attendance_Sheet_${safeName(scopeLabel)}_${safeName(monthLabel)}${rangePart}.xlsx`);
+/** Exports one row per employee with only the selected columns to a real .xlsx file. */
+export function downloadEmployeeSummaryExcel({ rows, columns, scopeLabel, monthLabel }) {
+  const data = selectExcelColumns(rows, columns);
+  saveSheet(data, "Employee Summary", `Salary_Report_${safeName(scopeLabel)}_${safeName(monthLabel)}.xlsx`);
 }

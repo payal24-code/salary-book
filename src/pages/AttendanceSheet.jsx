@@ -4,13 +4,18 @@ import { Badge, Button, FilterChip, StatCard } from "../components/UI";
 import { inr } from "../lib/utils";
 import { cycleDisplayLabel, cycleDisplayMonth, formatCycleRange } from "../lib/attendance";
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
-import { downloadAttendanceSheet } from "../lib/excel";
+import ExcelExportDialog from "../components/ExcelExportDialog";
 
 export default function AttendanceSheetPage({ ctx }) {
-  const { companies, employees, attendanceDays, holidays, months, activeCycleForCompany, cycleForCompany, monthLockFor, pushToast } = ctx;
+  const {
+    companies, employees, attendanceDays, holidays, months, activeCycleForCompany,
+    cycleForCompany, monthLockFor, pushToast, grossFor, deductionFor,
+    advanceAppliedFor, advanceBalanceFor, paymentsForMonth,
+  } = ctx;
   const [companyId, setCompanyId] = useState(companies[0]?.id || "all");
   const [employeeId, setEmployeeId] = useState("all");
   const [month, setMonth] = useState(() => activeCycleForCompany(companies[0]?.id) || ctx.currentMonth);
+  const [exportDialog, setExportDialog] = useState(null);
 
   useEffect(() => {
     setEmployeeId("all");
@@ -40,13 +45,15 @@ export default function AttendanceSheetPage({ ctx }) {
     : `${company?.name || "Company"}_${employeeId === "all" ? "All_Workers" : employees.find((e) => e.id === employeeId)?.name || "Worker"}`;
 
   const handleExport = () => {
-    downloadAttendanceSheet({
-      rows,
+    setExportDialog({
       scopeLabel,
       monthLabel,
-      rangeLabel: company ? `${range.start}_to_${range.end}` : "",
+      summaryArgs: {
+        employees: employeeId === "all" ? workerOptions : workerOptions.filter((e) => e.id === employeeId),
+        companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor,
+        paymentsForMonth, month, attendanceDays, holidays,
+      },
     });
-    pushToast("Attendance sheet downloaded");
   };
 
   return (
@@ -144,6 +151,18 @@ export default function AttendanceSheetPage({ ctx }) {
           One late mark is charged as one hour at the worker's existing OT rate. Company holidays are excluded from earnings and the 7-day flag.
         </p>
       </div>
+
+      {exportDialog && (
+        <ExcelExportDialog
+          open
+          onClose={() => setExportDialog(null)}
+          scopeLabel={exportDialog.scopeLabel}
+          monthLabel={exportDialog.monthLabel}
+          summaryArgs={exportDialog.summaryArgs}
+          onExported={(rowCount, columnCount) =>
+            pushToast(`Excel downloaded · ${rowCount} employee${rowCount === 1 ? "" : "s"} · ${columnCount} column${columnCount === 1 ? "" : "s"}`)}
+        />
+      )}
     </div>
   );
 }
