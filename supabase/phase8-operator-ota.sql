@@ -3,7 +3,8 @@
 -- Adds ONLY new objects. No existing table, column, row or policy is changed,
 -- so this is safe to run after Phases 1-7. Updates are web bundles (HTML/CSS/JS)
 -- stored in a PRIVATE Supabase Storage bucket and served by the `app-updates`
--- Edge Function, which authenticates the caller as an active operator.
+-- Edge Function, which checks the app's anon key (not a user session) so
+-- updates work before sign-in as well.
 
 -- 1. Update registry -------------------------------------------------------
 create table if not exists public.app_updates (
@@ -32,7 +33,7 @@ create index if not exists app_updates_created_at_idx
 alter table public.app_updates enable row level security;
 
 -- No anon/authenticated policies by design: clients MUST go through the Edge
--- Function, which verifies the Supabase session and the operator row. The
+-- Function, which checks the app key and mints a short-lived signed URL. The
 -- service role bypasses RLS and is the only key that can read/write here.
 revoke all on public.app_updates from anon, authenticated;
 grant usage on schema public to service_role;

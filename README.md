@@ -21,9 +21,10 @@ in-app company switcher). The owner web app at `/` is unchanged.
    supabase functions deploy app-updates
    ```
 
-   This function verifies the caller's Supabase session, checks that the account
-   is an active operator, and returns a short-lived signed download URL plus the
-   SHA-256 and signature. Nobody can list or read the private bucket directly.
+   This function checks the app's public anon key (no user sign-in required, so
+   updates work before login and stale bundles can recover) and returns a
+   short-lived signed download URL plus the SHA-256 and ECDSA signature. Nobody
+   can list or read the private bucket directly.
 3. Run `supabase/phase9-operator-archive-activity.sql` (adds operator archive,
    safer operator deletion and before/after Activity Log details) and deploy
    the permanent-delete endpoint:
@@ -110,8 +111,10 @@ higher version for every publish** — devices that already have a bundle with
 that version will not re-download it. Publishing deactivates the previous bundle
 for that channel and activates the new one.
 The app checks for updates on launch, on resume, and every 15 minutes while
-open. It refuses a bundle whose ECDSA signature or SHA-256 is wrong, defers the
-check while an attendance/advance/correction write is in flight, and normally
+open — logged in or signed out — and shows the download/restart banner on the
+login, blocked and dashboard screens alike. It refuses a bundle whose ECDSA
+signature or SHA-256 is wrong, defers the check while an
+attendance/advance/correction write is in flight, and normally
 stages the bundle to apply on the **next launch** (mandatory updates apply
 immediately once no write is pending). If a new bundle crashes before it calls
 `notifyAppReady()`, the plugin automatically rolls back to the last good

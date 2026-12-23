@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
+import { checkForUpdate, onOtaState } from "../lib/ota";
+import { isNative } from "../lib/nativeBridge";
 import ThemeSelector from "../components/ThemeSelector";
 
 export default function Login({ operatorOnly = false }) {
@@ -10,6 +12,9 @@ export default function Login({ operatorOnly = false }) {
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [isOperatorEmail, setIsOperatorEmail] = useState(false);
+  const [otaStatus, setOtaStatus] = useState(null);
+
+  useEffect(() => (operatorOnly ? onOtaState(setOtaStatus) : undefined), [operatorOnly]);
 
   // Operator accounts get a fixed password from their owner. Hide the reset
   // link and refuse reset requests for those emails; owners are unaffected.
@@ -129,7 +134,20 @@ export default function Login({ operatorOnly = false }) {
           </button>
         </form>
 
-        {operatorOnly ? null : mode === "forgot" ? (
+        {operatorOnly && isNative() ? (
+          <div className="mt-4 space-y-1.5 text-center">
+            <button
+              type="button"
+              onClick={() => checkForUpdate({ manual: true })}
+              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              Check for updates
+            </button>
+            {otaStatus?.status === "current" && (
+              <p className="text-[11px] text-emerald-600 dark:text-emerald-400">You're up to date.</p>
+            )}
+          </div>
+        ) : operatorOnly ? null : mode === "forgot" ? (
           <button
             onClick={() => { setMode("login"); setError(""); setInfo(""); }}
             className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 mt-4"

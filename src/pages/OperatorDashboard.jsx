@@ -5,7 +5,6 @@ import { currentMonthKey } from "../lib/utils";
 import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
 import ThemeSelector from "../components/ThemeSelector";
-import UpdateBanner from "../components/UpdateBanner";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { Modal, Badge } from "../components/UI";
 import { beginOperation, endOperation } from "../lib/operationGuard";
@@ -297,7 +296,6 @@ export default function OperatorDashboard() {
       </header>
 
       <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
-        <UpdateBanner />
         {allCompanies.length > 1 && (
           <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3">
             <Icon name="building" size={16} className="text-slate-400 shrink-0" />

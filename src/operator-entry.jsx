@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "./lib/AuthContext";
 import Login from "./pages/Login";
 import OperatorDashboard from "./pages/OperatorDashboard";
 import OperatorUnavailable from "./components/OperatorUnavailable";
+import UpdateBanner from "./components/UpdateBanner";
 import Icon from "./components/Icon";
 
 /**
@@ -59,6 +60,9 @@ export default function OperatorApp() {
   useEffect(() => bootstrapOta(), []);
   return (
     <ThemeProvider>
+      {/* Visible on the login screen, blocked screens and dashboard alike:
+          updates can be checked, downloaded and applied before sign-in. */}
+      <UpdateBanner />
       <AuthProvider>
         <OperatorGate />
       </AuthProvider>

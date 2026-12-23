@@ -1,10 +1,12 @@
 // Supabase Edge Function: app-updates
 //
-// Self-hosted OTA update endpoint for the Operator APK. It verifies the
-// caller's Supabase session AND that the account is an active operator, then
-// returns the active web bundle for a compatible native build. Bundle files
-// live in a private Storage bucket; only this function can mint a short-lived
-// signed URL for them. No paid OTA vendor is involved.
+// Self-hosted OTA update endpoint for the Operator APK. It checks the app's
+// Supabase anon key (not a signed-in user) so updates can be checked and staged
+// as soon as the app opens, whether or not anyone is logged in. This is also how
+// an older installed bundle recovers from a broken/false "owner account" gate.
+// Bundle files live in a private Storage bucket; only this function can mint a
+// short-lived signed URL for them, and the client verifies the ECDSA signature
+// over the SHA-256 checksum before installing. No paid OTA vendor is involved.
 //
 // Deploy with:  supabase functions deploy app-updates
 // Requires:     supabase/phase8-operator-ota.sql
@@ -29,36 +31,16 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
   try {
-    const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-    if (!token) return json({ error: "Missing auth token." }, 401);
+    const serviceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+      || Deno.env.get("SUPABASE_SECRET_KEY"))!;
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
-    // Verify the caller's own session; RLS is not bypassed for this check.
-    const caller = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-    });
-    const { data: authData, error: authError } = await caller.auth.getUser(token);
-    if (authError || !authData?.user) return json({ error: "Invalid session." }, 401);
-    const userId = authData.user.id;
-
-    // Only active operators may learn about update bundles.
-    const admin = createClient(supabaseUrl, serviceKey, {
+    // Supabase's gateway verifies the Bearer token belongs to this project
+    // (verify_jwt is enabled). It can be the app's anon key or a user's session
+    // token — no user sign-in is required, so updates also work before login
+    // and stale bundles can recover. Authorization is not inspected further.
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: operator, error: operatorError } = await admin
-      .from("operators")
-      .select("id")
-      .eq("id", userId)
-      .eq("status", "active")
-      .maybeSingle();
-    if (operatorError) {
-      console.error("operator lookup failed", operatorError);
-      return json({ error: "Could not verify operator access." }, 500);
-    }
-    if (!operator) return json({ error: "This app is for operators." }, 403);
 
     const body = await req.json().catch(() => ({}));
     const nativeBuild = Number(body.nativeBuild);

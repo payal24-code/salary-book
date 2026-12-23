@@ -18,18 +18,20 @@ export default function UpdateBanner() {
   }[status.status] || "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700";
 
   return (
-    <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${tone}`} role="status">
-      <Icon name={status.status === "error" ? "alert" : "download"} size={14} />
-      <span className="flex-1">
-        {status.message}
-        {status.status === "downloading" && status.percent ? ` ${status.percent}%` : ""}
-      </span>
-      {status.status === "ready" && (
-        <button onClick={applyStagedUpdate} className="font-semibold underline underline-offset-2">Restart now</button>
-      )}
-      {status.status === "offline" && (
-        <button onClick={() => checkForUpdate({ manual: true })} className="font-semibold underline underline-offset-2">Retry</button>
-      )}
+    <div className="px-4 pt-3">
+      <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${tone}`} role="status">
+        <Icon name={status.status === "error" ? "alert" : "download"} size={14} />
+        <span className="flex-1">
+          {status.message}
+          {status.status === "downloading" && status.percent ? ` ${status.percent}%` : ""}
+        </span>
+        {status.status === "ready" && (
+          <button onClick={applyStagedUpdate} className="font-semibold underline underline-offset-2">Restart now</button>
+        )}
+        {status.status === "offline" && (
+          <button onClick={() => checkForUpdate({ manual: true })} className="font-semibold underline underline-offset-2">Retry</button>
+        )}
+      </div>
     </div>
   );
 }

@@ -74,13 +74,10 @@ export async function checkForUpdate({ manual = false } = {}) {
 
   checking = true;
   try {
-    const { data } = await supabase.auth.getSession();
-    const session = data?.session;
-    if (!session) return; // signed out: no authenticated update check
-
-    // Read the URL/key from the Supabase client itself. Using
-    // import.meta.env.VITE_* here lets the bundler statically remove the whole
-    // update path when a build happens without a .env file.
+    // Read the URL/key from the Supabase client itself. Updates are checked
+    // with the public anon key (as the gateway's Bearer token), so they work
+    // before sign-in too — a stale bundle can recover instead of trapping the
+    // user on a login gate.
     const base = supabase.supabaseUrl;
     const key = supabase.supabaseKey;
     if (!base || !key) return;
@@ -89,7 +86,7 @@ export async function checkForUpdate({ manual = false } = {}) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
+        Authorization: `Bearer ${key}`,
         apikey: key,
       },
       body: JSON.stringify({
@@ -103,7 +100,6 @@ export async function checkForUpdate({ manual = false } = {}) {
     if (response.status === 204) return;
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      if (response.status === 401 || response.status === 403) return; // not an operator / logged out
       throw new Error(payload.error || `Update check failed (${response.status}).`);
     }
     if (!payload.update) {
