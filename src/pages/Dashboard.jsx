@@ -41,8 +41,8 @@ export default function Dashboard({ ctx, navigate }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard icon="building" label="Total Companies" value={companies.length} tone="indigo" onClick={() => navigate("companies")} />
         <StatCard icon="users" label="Total Employees" value={employees.length} tone="sky" onClick={() => navigate("employees")} />
-        <StatCard icon="wallet" label={`Advance Balance (received ${inr(totalAdvancesAll)})`} value={inr(totalAdvanceBalance)} tone="amber" />
-        <StatCard icon="receipt" label="Outstanding Salary" value={inr(totalOutstanding)} tone="rose" />
+        <StatCard icon="wallet" label="Advance Given" value={inr(totalAdvancesAll)} subtext={`${inr(totalAdvanceBalance)} pending recovery`} tone="amber" />
+        <StatCard icon="receipt" label="Salary Due" value={inr(totalOutstanding)} subtext="This cycle" tone="rose" />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
@@ -65,7 +65,7 @@ export default function Dashboard({ ctx, navigate }) {
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4">Outstanding Salary by Company (this month)</h3>
+        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4">Salary Due by Company (this cycle)</h3>
         <MiniBarChart data={outstandingByCompany} color="#f59e0b" />
       </div>
     </div>

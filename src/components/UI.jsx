@@ -87,7 +87,7 @@ export function FilterChip({ active, onClick, children }) {
   );
 }
 
-export function StatCard({ icon, label, value, tone, onClick }) {
+export function StatCard({ icon, label, value, subtext, tone, onClick }) {
   const tones = { indigo: "bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400", sky: "bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400", amber: "bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400", rose: "bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400" };
   return (
     <div onClick={onClick} className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-4 sm:p-5 shadow-sm ${onClick ? "cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" : ""}`}>
@@ -96,6 +96,7 @@ export function StatCard({ icon, label, value, tone, onClick }) {
       </div>
       <p className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100 truncate">{value}</p>
       <p className="text-xs text-slate-400 mt-0.5">{label}</p>
+      {subtext && <p className="text-[11px] text-slate-400 mt-0.5">{subtext}</p>}
     </div>
   );
 }
