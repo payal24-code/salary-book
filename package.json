@@ -15,7 +15,7 @@
     "icons:android": "node scripts/generate-android-icons.mjs",
     "ota:keys": "node scripts/generate-ota-keys.mjs",
     "ota:publish": "node scripts/publish-operator-update.mjs",
-    "test": "node scripts/test-cycle-naming.mjs && node scripts/test-ota-signature.mjs && node scripts/test-excel-export.mjs"
+    "test": "node scripts/test-cycle-naming.mjs && node scripts/test-advance-ledger.mjs && node scripts/test-ota-signature.mjs && node scripts/test-excel-export.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

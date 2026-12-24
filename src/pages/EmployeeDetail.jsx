@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Badge, Row, FilterChip, StatCard, Modal, ConfirmDialog, ListTable } from "../components/UI";
 import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
-import { MonthlyRecordForm, AdvanceForm, AdvanceDeductionForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
+import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { inr, fmtDate } from "../lib/utils";
 import { cycleDisplayLabel, cycleDisplayMonth, todayISO } from "../lib/attendance";
@@ -10,9 +10,9 @@ import { cycleDisplayLabel, cycleDisplayMonth, todayISO } from "../lib/attendanc
 export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const {
     employees, companies, grossFor, deductionFor, outstandingFor, advances, payments,
-    advancesForMonth, paymentsForMonth, advanceAppliedFor, advanceAppliedAll, advanceBalanceFor, advanceAvailableFor,
+    advancesForMonth, paymentsForMonth, advanceAppliedFor, advanceAppliedAll, advanceBalanceFor,
     attendanceDays, holidays, monthLockFor, cycleForCompany, activeCycleForCompany,
-    upsertMonthlyRecord, addAdvance, setAdvanceApplied, deleteAdvance, addPayment, deletePayment,
+    upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
     deleteEmployee, archiveEmployee, updateEmployee, transferEmployee,
     saveAttendanceDay, deleteAttendanceDay, setDeduction, submitCorrectionRequest,
     months, currentMonth,
@@ -33,7 +33,6 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [confirmArchiveEmp, setConfirmArchiveEmp] = useState(false);
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
-  const [advDedModal, setAdvDedModal] = useState(false);
   const [advScope, setAdvScope] = useState("all");
   const [dedModal, setDedModal] = useState(false);
   const [correctionFor, setCorrectionFor] = useState(null);
@@ -59,7 +58,6 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const advApplied = advanceAppliedFor(employee.id, month);
   const advAppliedAll = advanceAppliedAll(employee.id);
   const advanceBalance = advanceBalanceFor(employee.id);
-  const advanceAvailable = advanceAvailableFor(employee.id, month);
   const payTotal = monthPayments.reduce((s, p) => s + p.amount, 0);
   const deduction = deductionFor(employee.id, month);
   const outstanding = outstandingFor(employee.id, month);
@@ -156,7 +154,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                 <Row label="Advance Entries" value={empAdvancesAll.length} />
                 <Row label="Payment Entries" value={empPaymentsAll.length} />
               </div>
-              <p className="text-xs text-slate-400 mt-4 leading-relaxed">Only the advance amount you use in a cycle is deducted. Whatever remains is carried forward; payments count in the cycle they were paid.</p>
+              <p className="text-xs text-slate-400 mt-4 leading-relaxed">When you record a payment, any shortfall between the salary due and the amount paid is automatically taken from advance. Whatever remains is carried forward to later cycles.</p>
             </div>
           </div>
         </div>
@@ -223,17 +221,16 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             </div>
             <div className="flex gap-2 flex-wrap">
               <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: advScope === "all" ? empAdvancesAll : monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
-              <Button variant="secondary" onClick={() => setAdvDedModal(true)} disabled={!!lock}><Icon name="wallet" size={14} /> Use advance this cycle</Button>
               <Button onClick={() => setAdvModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Advance</Button>
             </div>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Received (all cycles)</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(totalAdvancesAll)}</p></div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Used in this cycle</p><p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{inr(advApplied)}</p></div>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Available this cycle</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(advanceAvailable)}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Used (all cycles)</p><p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{inr(advAppliedAll)}</p></div>
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3"><p className="text-[11px] text-amber-600 dark:text-amber-400">Carried forward</p><p className="text-sm font-semibold text-amber-700 dark:text-amber-300">{inr(advanceBalance)}</p></div>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">Advances are no longer deducted just because of their date. Set how much to use in this cycle — for example, out of ₹50,000 received, using ₹20,000 leaves ₹30,000 for later cycles.</p>
+          <p className="text-xs text-slate-400 leading-relaxed">When you record a payment, any shortfall between the salary due and the amount paid is automatically covered from advance — for example, ₹15,000 salary due and ₹5,000 paid uses ₹10,000 of advance and leaves the rest for later cycles. Cycles with no payment do not use advance.</p>
           <div className="flex gap-2 flex-wrap">
             <FilterChip active={advScope === "all"} onClick={() => setAdvScope("all")}>All entries ({empAdvancesAll.length})</FilterChip>
             <FilterChip active={advScope === "cycle"} onClick={() => setAdvScope("cycle")}>This cycle ({monthAdvances.length})</FilterChip>
@@ -307,7 +304,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">Only the advance used in a cycle is deducted here. Unused advance carries forward to later cycles.</p>
+          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">Advance used is worked out automatically from the shortfall on payments in each cycle. Unused advance carries forward.</p>
         </div>
       )}
 
@@ -317,19 +314,8 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       <Modal open={advModal} onClose={() => setAdvModal(false)} title="Add Advance">
         <AdvanceForm defaultDate={inRangeDate(todayISO())} cycleRange={{ start: range.start, end: range.end }} onClose={() => setAdvModal(false)} onSubmit={(data) => addAdvance(employee.id, data)} />
       </Modal>
-      <Modal open={advDedModal} onClose={() => setAdvDedModal(false)} title={`Use Advance — ${monthLabel}`}>
-        {advDedModal && (
-          <AdvanceDeductionForm
-            initial={advApplied}
-            available={advanceAvailable}
-            monthLabel={monthLabel}
-            onClose={() => setAdvDedModal(false)}
-            onSubmit={(data) => setAdvanceApplied(employee.id, month, data.amount)}
-          />
-        )}
-      </Modal>
       <Modal open={payModal} onClose={() => setPayModal(false)} title="Add Payment">
-        <PaymentForm defaultDate={inRangeDate(todayISO())} onClose={() => setPayModal(false)} onSubmit={(data) => addPayment(employee.id, data)} />
+        <PaymentForm defaultDate={inRangeDate(todayISO())} cycleRange={{ start: range.start, end: range.end }} onClose={() => setPayModal(false)} onSubmit={(data) => addPayment(employee.id, data)} />
       </Modal>
       <Modal open={editModal} onClose={() => setEditModal(false)} title="Edit Employee">
         <EmployeeForm initial={employee} companies={companies} employees={employees} onClose={() => setEditModal(false)} onSubmit={(data) => updateEmployee(employee.id, data)} />

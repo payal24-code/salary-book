@@ -234,11 +234,14 @@ sheet, cycle-aware reports/locks, and operator wage isolation. Operators read
 employee identity fields through `get_operator_employees()` only; direct
 `employees` SELECT access is removed.
 
-Phase 4 adds carried-forward advance balances and archived employees. An
-advance is deducted only for the cycle where the owner records its use; the
-unused balance stays on the employee for later cycles. Archived employees are
-frozen and hidden from every normal screen until restored from **Archive**.
-Permanent delete requires the owner's password and recommends archiving first.
+Phase 4 adds carried-forward advance balances and archived employees. When a
+payment is recorded for a cycle, any shortfall between the salary due (gross −
+late charges − deductions) and the payments made is automatically covered from
+the employee's advance balance, capped by the advance received up to that
+cycle; unused balance carries forward. Cycles with no payment do not consume
+advance. Archived employees are frozen and hidden from every normal screen
+until restored from **Archive**. Permanent delete requires the owner's
+password and recommends archiving first.
 
 Phase 5 removes the company prefix and per-employee typed IDs. There is one
 code per owner account (at least 4 letters/numbers), set on **Companies →
@@ -322,9 +325,10 @@ additions/removals are recorded in the **Activity Log**. Run
 14. Unlock all cycles, edit a company's custom cycle, and confirm existing
     totals, deductions and correction months move to the new cycle keys. While
     any cycle is locked, the cycle edit should be rejected.
-15. Record a large advance (for example ₹50,000), then use only ₹20,000 in one
-    cycle. Confirm salary/reports deduct ₹20,000 and the other ₹30,000 is shown
-    as carried forward; use part of it again in a later cycle.
+15. Record a large advance (for example ₹20,000) where the cycle salary due is
+    ₹15,000, then record a payment of ₹5,000. Confirm ₹10,000 is automatically
+    used from advance, ₹10,000 is carried forward, and outstanding is ₹0. A
+    cycle with no payment should leave the advance balance unchanged.
 16. Archive an employee and confirm they vanish from Employees, search,
     Attendance Sheet, Reports, Dashboard, operator view and Admin. Try to add
     attendance or an advance for them and confirm the write is refused.

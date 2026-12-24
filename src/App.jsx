@@ -1,6 +1,13 @@
 import { useCallback, useMemo, useState } from "react";
 import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { useSalaryData } from "./lib/dataStore";
+import {
+  buildAdvanceLedger,
+  advanceUsedInMonth,
+  advanceUsedAll,
+  advanceBalance,
+  advanceTotal,
+} from "./lib/advanceLedger.js";
 import { getRecentMonths, currentMonthKey } from "./lib/utils";
 import { cycleDateRange, cycleKeyForDate, todayISO } from "./lib/attendance";
 import Icon from "./components/Icon";
@@ -45,7 +52,6 @@ function AppShell() {
   }, []);
 
   const data = useSalaryData(user?.id, pushToast);
-  const { advanceAppliedFor, advanceBalanceFor } = data;
   const months = useMemo(() => getRecentMonths(6), []);
   const currentMonth = currentMonthKey();
 
@@ -115,8 +121,26 @@ function AppShell() {
     (employeeId, month) => data.payments.filter((p) => p.employeeId === employeeId && inCycle(employeeId, month, p.date)),
     [data.payments, inCycle],
   );
-  // Only the advance amount the owner applies to this cycle is deducted. Any
-  // unused advance remains in the worker's balance for future cycles.
+
+  // Paying less than the salary due automatically uses the difference from
+  // the employee's advance balance. The ledger derives usage and balance from
+  // advances, payments, attendance and deductions so every screen stays in sync.
+  const advanceLedger = useMemo(
+    () => buildAdvanceLedger({
+      employees: activeEmployees,
+      companies: data.companies,
+      advances: data.advances,
+      payments: data.payments,
+      grossFor,
+      deductionFor,
+    }),
+    [activeEmployees, data.companies, data.advances, data.payments, grossFor, deductionFor],
+  );
+  const advanceAppliedFor = useCallback((employeeId, month) => advanceUsedInMonth(advanceLedger, employeeId, month), [advanceLedger]);
+  const advanceAppliedAll = useCallback((employeeId) => advanceUsedAll(advanceLedger, employeeId), [advanceLedger]);
+  const advanceTotalFor = useCallback((employeeId) => advanceTotal(advanceLedger, employeeId), [advanceLedger]);
+  const advanceBalanceFor = useCallback((employeeId) => advanceBalance(advanceLedger, employeeId), [advanceLedger]);
+
   const outstandingFor = useCallback((employeeId, month) => {
     const { gross, lateCharge } = grossFor(employeeId, month);
     const advApplied = advanceAppliedFor(employeeId, month);
@@ -158,7 +182,9 @@ function AppShell() {
 
   const ctx = {
     ...data, employees: activeEmployees, archivedEmployees, months, currentMonth,
-    grossFor, deductionFor, advancesForMonth, paymentsForMonth, outstandingFor, totalOutstanding, totalAdvancesAll, totalAdvanceBalance,
+    grossFor, deductionFor, advancesForMonth, paymentsForMonth,
+    advanceAppliedFor, advanceAppliedAll, advanceTotalFor, advanceBalanceFor,
+    outstandingFor, totalOutstanding, totalAdvancesAll, totalAdvanceBalance,
     monthLockFor, cycleForCompany, activeCycleForCompany, goEmployee, pushToast,
   };
 

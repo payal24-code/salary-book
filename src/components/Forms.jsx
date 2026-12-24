@@ -181,48 +181,23 @@ export function AdvanceForm({ defaultDate, cycleRange, onSubmit, onClose }) {
   );
 }
 
-export function AdvanceDeductionForm({ initial = 0, available = 0, monthLabel, onSubmit, onClose }) {
-  const [amount, setAmount] = useState(initial ? String(initial) : "");
-  const [error, setError] = useState("");
-  const handleSubmit = () => {
-    const value = Number(amount);
-    if (!amount || !Number.isFinite(value) || value < 0) return setError("Enter a valid amount (0 clears this cycle's deduction).");
-    if (value > available) return setError(`Only ${available} is available for this cycle. Unused advance is carried forward automatically.`);
-    onSubmit({ amount: value });
-    onClose();
-  };
-  return (
-    <div>
-      <Field label={`Advance to use in ${monthLabel} (₹)`}>
-        <TextInput type="number" min="0" max={available} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 20000" />
-      </Field>
-      <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2.5 mb-4">
-        <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-          Available in this cycle: <span className="font-semibold">{available}</span>. Only this amount is deducted from salary; the rest stays in the worker's advance balance for later cycles.
-        </p>
-      </div>
-      {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}
-      <div className="flex justify-end gap-2 mt-2">
-        <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button onClick={handleSubmit}>Save Advance Use</Button>
-      </div>
-    </div>
-  );
-}
-
-export function PaymentForm({ defaultDate, onSubmit, onClose }) {
+export function PaymentForm({ defaultDate, cycleRange, onSubmit, onClose }) {
   const [date, setDate] = useState(defaultDate);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const handleSubmit = () => {
+    if (!date) return setError("Choose a date.");
+    if (cycleRange && (date < cycleRange.start || date > cycleRange.end)) {
+      return setError(`Choose a date within this cycle (${cycleRange.start} to ${cycleRange.end}).`);
+    }
     if (!amount || Number(amount) <= 0) return setError("Enter a valid amount.");
     onSubmit({ date, amount: Number(amount), note: note.trim() || "Salary payment" });
     onClose();
   };
   return (
     <div>
-      <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Date"><TextInput type="date" value={date} min={cycleRange?.start} max={cycleRange?.end} onChange={(e) => setDate(e.target.value)} /></Field>
       <Field label="Amount (₹)"><TextInput type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="3000" /></Field>
       <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Weekly payment" /></Field>
       {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}

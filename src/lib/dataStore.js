@@ -23,10 +23,6 @@ const toEmployee = (r) => ({
   archived: !!r.archived,
   archivedAt: r.archived_at || null,
 });
-const toAdvanceApplication = (r) => ({
-  id: r.id, employeeId: r.employee_id, month: r.month,
-  amount: Number(r.amount || 0), note: r.note || "",
-});
 const toRecord = (r) => ({ id: r.id, employeeId: r.employee_id, month: r.month, presentDays: Number(r.present_days), otHours: Number(r.ot_hours), deduction: Number(r.deduction_amount || 0) });
 const toDeduction = (r) => ({ id: r.id, employeeId: r.employee_id, companyId: r.company_id, month: r.month, amount: Number(r.amount || 0), note: r.note || "" });
 const toAdvance = (r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" });
@@ -76,7 +72,6 @@ export function useSalaryData(userId, pushToast) {
   const [monthlyRecords, setMonthlyRecords] = useState([]);
   const [deductions, setDeductions] = useState([]);
   const [advances, setAdvances] = useState([]);
-  const [advanceApplications, setAdvanceApplications] = useState([]);
   const [payments, setPayments] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [attendanceDays, setAttendanceDays] = useState([]);
@@ -89,47 +84,16 @@ export function useSalaryData(userId, pushToast) {
     pushToast?.(err.message || "Something went wrong saving that.", "danger");
   }, [pushToast]);
 
-  /* ---------------- Carry-forward advance balances ---------------- */
-  // An advance is deducted only when the owner records it against a cycle.
-  // Every unused rupee stays in the worker's balance for later cycles.
-  const advanceAppliedFor = useCallback((employeeId, month) =>
-    advanceApplications
-      .filter((a) => a.employeeId === employeeId && a.month === month)
-      .reduce((s, a) => s + a.amount, 0),
-  [advanceApplications]);
-
-  const advanceAppliedAll = useCallback((employeeId) =>
-    advanceApplications
-      .filter((a) => a.employeeId === employeeId)
-      .reduce((s, a) => s + a.amount, 0),
-  [advanceApplications]);
-
-  const advanceTotalFor = useCallback((employeeId) =>
-    advances.filter((a) => a.employeeId === employeeId).reduce((s, a) => s + a.amount, 0),
-  [advances]);
-
-  const advanceBalanceFor = useCallback((employeeId) =>
-    advanceTotalFor(employeeId) - advanceAppliedAll(employeeId),
-  [advanceTotalFor, advanceAppliedAll]);
-
-  // Amount that may be used in one cycle: everything still unspent plus
-  // whatever is already assigned to this cycle, so editing is not blocked by
-  // its own current value.
-  const advanceAvailableFor = useCallback((employeeId, month) =>
-    advanceBalanceFor(employeeId) + advanceAppliedFor(employeeId, month),
-  [advanceBalanceFor, advanceAppliedFor]);
-
   const reloadAll = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
-    const [pr, c, e, m, ded, a, aa, p, h, d, l, r, act] = await Promise.all([
+    const [pr, c, e, m, ded, a, p, h, d, l, r, act] = await Promise.all([
       supabase.from("profiles").select("owner_code").eq("id", userId).maybeSingle(),
       supabase.from("companies").select("*").order("created_at"),
       supabase.from("employees").select("*").order("created_at"),
       supabase.from("monthly_records").select("*"),
       supabase.from("deductions").select("*"),
       supabase.from("advances").select("*"),
-      supabase.from("advance_applications").select("*"),
       supabase.from("payments").select("*"),
       supabase.from("holidays").select("*").order("holiday_date"),
       supabase.from("attendance_days").select("*").order("day"),
@@ -141,7 +105,6 @@ export function useSalaryData(userId, pushToast) {
     // These arrive in follow-up migrations. If one has not been applied (or
     // PostgREST's cache is stale), fall back instead of breaking the app.
     if (ded.error) console.warn("deductions unavailable:", ded.error.message);
-    if (aa.error) console.warn("advance_applications unavailable:", aa.error.message);
     if (pr.error) console.warn("owner code unavailable:", pr.error.message);
     setOwnerCodeState(pr.data?.owner_code || "");
     setCompanies((c.data || []).map(toCompany));
@@ -149,7 +112,6 @@ export function useSalaryData(userId, pushToast) {
     setMonthlyRecords((m.data || []).map(toRecord));
     setDeductions((ded.data || []).map(toDeduction));
     setAdvances((a.data || []).map(toAdvance));
-    setAdvanceApplications((aa.data || []).map(toAdvanceApplication));
     setPayments((p.data || []).map(toPayment));
     setHolidays((h.data || []).map(toHoliday));
     setAttendanceDays((d.data || []).map(toAttendanceDay));
@@ -245,7 +207,6 @@ export function useSalaryData(userId, pushToast) {
     setEmployees((e) => e.filter((x) => x.id !== id));
     setMonthlyRecords((r) => r.filter((x) => x.employeeId !== id));
     setAdvances((a) => a.filter((x) => x.employeeId !== id));
-    setAdvanceApplications((rows) => rows.filter((x) => x.employeeId !== id));
     setPayments((p) => p.filter((x) => x.employeeId !== id));
     // Unfreeze first so cascading child-row deletes pass the archive guard.
     await supabase.from("employees").update({ archived: false }).eq("id", id);
@@ -301,31 +262,14 @@ export function useSalaryData(userId, pushToast) {
     pushToast("Advance recorded");
   }, [userId, archivedGuard, notifyError, pushToast]);
 
-  const setAdvanceApplied = useCallback(async (employeeId, month, amount) => {
-    if (archivedGuard(employeeId)) return;
-    const value = Math.max(0, Number(amount) || 0);
-    const { data: row, error } = await supabase.from("advance_applications").upsert({
-      user_id: userId, employee_id: employeeId, month, amount: value,
-    }, { onConflict: "employee_id,month" }).select().single();
-    if (error) { notifyError(error); reloadAll(); return; }
-    setAdvanceApplications((rows) => rows.some((r) => r.employeeId === employeeId && r.month === month)
-      ? rows.map((r) => (r.employeeId === employeeId && r.month === month ? toAdvanceApplication(row) : r))
-      : [...rows, toAdvanceApplication(row)]);
-    pushToast(value ? `Advance deduction set to ${value}` : "Advance deduction cleared");
-  }, [userId, archivedGuard, notifyError, pushToast, reloadAll]);
-
   const deleteAdvance = useCallback(async (id) => {
     const target = advances.find((x) => x.id === id);
     if (!target || archivedGuard(target.employeeId)) return;
-    if (advanceAppliedAll(target.employeeId) > advanceTotalFor(target.employeeId) - target.amount) {
-      notifyError(new Error("This advance is already used in salary cycles. Reduce the advance deduction first."));
-      return;
-    }
     setAdvances((a) => a.filter((x) => x.id !== id));
     const { error } = await supabase.from("advances").delete().eq("id", id);
     if (error) { notifyError(error); reloadAll(); return; }
     pushToast("Advance removed", "danger");
-  }, [advances, advanceAppliedAll, advanceTotalFor, archivedGuard, notifyError, pushToast, reloadAll]);
+  }, [advances, archivedGuard, notifyError, pushToast, reloadAll]);
 
   /* ---------------- Payments ---------------- */
   const addPayment = useCallback(async (employeeId, data) => {
@@ -503,12 +447,11 @@ export function useSalaryData(userId, pushToast) {
   }, [userId, notifyError, pushToast, reloadAll]);
 
   return {
-    loading, ownerCode, companies, employees, monthlyRecords, deductions, advances, advanceApplications, payments,
-    advanceAppliedFor, advanceAppliedAll, advanceTotalFor, advanceBalanceFor, advanceAvailableFor,
+    loading, ownerCode, companies, employees, monthlyRecords, deductions, advances, payments,
     holidays, attendanceDays, monthLocks, corrections, activityLog,
     addCompany, updateCompany, deleteCompany,
     addEmployee, updateEmployee, deleteEmployee, archiveEmployee, unarchiveEmployee, transferEmployee,
-    upsertMonthlyRecord, addAdvance, setAdvanceApplied, deleteAdvance, addPayment, deletePayment,
+    upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
     saveAttendanceDay, deleteAttendanceDay,
     addHoliday, deleteHoliday,
     setDeduction, lockMonth, unlockMonth,

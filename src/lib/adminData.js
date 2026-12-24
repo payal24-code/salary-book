@@ -18,14 +18,13 @@ export function useAdminOverview(enabled) {
   const [attendanceDays, setAttendanceDays] = useState([]);
   const [deductions, setDeductions] = useState([]);
   const [advances, setAdvances] = useState([]);
-  const [advanceApplications, setAdvanceApplications] = useState([]);
   const [payments, setPayments] = useState([]);
 
   const reload = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
     setError(null);
-    const [p, c, e, m, d, ded, a, aa, pay] = await Promise.all([
+    const [p, c, e, m, d, ded, a, pay] = await Promise.all([
       supabase.from("profiles").select("id, email, is_admin, created_at"),
       supabase.from("companies").select("*").order("created_at"),
       supabase.from("employees").select("*").order("created_at"),
@@ -33,10 +32,9 @@ export function useAdminOverview(enabled) {
       supabase.from("attendance_days").select("*").order("day"),
       supabase.from("deductions").select("*"),
       supabase.from("advances").select("*"),
-      supabase.from("advance_applications").select("*"),
       supabase.from("payments").select("*"),
     ]);
-    const firstError = p.error || c.error || e.error || m.error || d.error || ded.error || a.error || aa.error || pay.error;
+    const firstError = p.error || c.error || e.error || m.error || d.error || ded.error || a.error || pay.error;
     if (firstError) {
       console.error(firstError);
       setError(firstError.message || "Could not load admin data.");
@@ -56,12 +54,11 @@ export function useAdminOverview(enabled) {
     })));
     setDeductions((ded.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, companyId: r.company_id, month: r.month, amount: Number(r.amount || 0), note: r.note || "" })));
     setAdvances((a.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" })));
-    setAdvanceApplications((aa.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, month: r.month, amount: Number(r.amount || 0) })));
     setPayments((pay.data || []).map((r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" })));
     setLoading(false);
   }, [enabled]);
 
   useEffect(() => { reload(); }, [reload]);
 
-  return { loading, error, profiles, companies, employees, monthlyRecords, attendanceDays, deductions, advances, advanceApplications, payments, reload };
+  return { loading, error, profiles, companies, employees, monthlyRecords, attendanceDays, deductions, advances, payments, reload };
 }

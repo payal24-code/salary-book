@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useAdminOverview } from "../lib/adminData";
+import { buildAdvanceLedger, advanceUsedInMonth } from "../lib/advanceLedger.js";
 import { inr, fmtDate } from "../lib/utils";
 import { attendanceSummary, cycleDateRange, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
 
 export default function AdminPage() {
-  const { loading, error, profiles, companies, employees, monthlyRecords, attendanceDays, deductions, advanceApplications, payments, reload } = useAdminOverview(true);
+  const { loading, error, profiles, companies, employees, monthlyRecords, attendanceDays, deductions, advances, payments, reload } = useAdminOverview(true);
   const [selectedUserId, setSelectedUserId] = useState(null);
 
   const grossFor = (employeeId, month) => {
@@ -22,7 +23,7 @@ export default function AdminPage() {
     const basic = presentDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
     const lateCharge = lateMarks * emp.otRate;
-    return { presentDays, otHours, lateMarks, basic, ot, gross: basic + ot, lateCharge };
+    return { presentDays, otHours, lateMarks, basic, ot, gross: basic + ot, lateCharge, netPayable: basic + ot - lateCharge };
   };
   const deductionFor = (employeeId, month) =>
     deductions.find((d) => d.employeeId === employeeId && d.month === month)?.amount
@@ -36,11 +37,11 @@ export default function AdminPage() {
     return date >= start && date <= end;
   };
 
+  const advanceLedger = buildAdvanceLedger({ employees, companies, advances, payments, grossFor, deductionFor });
+
   const outstandingFor = (employeeId, month) => {
     const { gross, lateCharge } = grossFor(employeeId, month);
-    const advApplied = advanceApplications
-      .filter((a) => a.employeeId === employeeId && a.month === month)
-      .reduce((s, a) => s + a.amount, 0);
+    const advApplied = advanceUsedInMonth(advanceLedger, employeeId, month);
     const pay = payments.filter((p) => p.employeeId === employeeId && inCycle(employeeId, month, p.date)).reduce((s, p) => s + p.amount, 0);
     return gross - lateCharge - deductionFor(employeeId, month) - advApplied - pay;
   };
