@@ -4,10 +4,23 @@ import { buildAdvanceLedger, advanceUsedInMonth } from "../lib/advanceLedger.js"
 import { inr, fmtDate } from "../lib/utils";
 import { attendanceSummary, cycleDateRange, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
+import { ConfirmDialog } from "../components/UI";
+import { useAuth } from "../lib/AuthContext";
+import { useMaintenanceEnabled, setMaintenanceMode } from "../lib/maintenance";
 
 export default function AdminPage() {
+  const { user } = useAuth();
+  const maintenanceOn = useMaintenanceEnabled();
+  const [confirmPause, setConfirmPause] = useState(false);
+  const [toggleError, setToggleError] = useState("");
   const { loading, error, profiles, companies, employees, monthlyRecords, attendanceDays, deductions, advances, payments, reload } = useAdminOverview(true);
   const [selectedUserId, setSelectedUserId] = useState(null);
+
+  const applyMaintenance = async (on) => {
+    setToggleError("");
+    const { error: saveError } = await setMaintenanceMode(on, user?.id);
+    if (saveError) setToggleError(saveError.message);
+  };
 
   const grossFor = (employeeId, month) => {
     const emp = employees.find((e) => e.id === employeeId);
@@ -162,6 +175,29 @@ export default function AdminPage() {
         <p className="text-sm text-slate-400 mt-0.5">{profiles.length} registered accounts · read-only overview</p>
       </div>
 
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">🚧 Pause the whole site (masti mode)</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {maintenanceOn
+                ? "Paused for owners and operators. Only you (admin) can still get in."
+                : "Everyone can use Salary Calci normally."}
+            </p>
+          </div>
+          {maintenanceOn ? (
+            <button onClick={() => applyMaintenance(false)} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5">
+              ✅ Turn site back on
+            </button>
+          ) : (
+            <button onClick={() => setConfirmPause(true)} className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold px-4 py-2.5">
+              🚧 Turn off the whole site
+            </button>
+          )}
+        </div>
+        {toggleError && <p className="text-xs text-rose-600 dark:text-rose-400 mt-2">{toggleError}</p>}
+      </div>
+
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -203,6 +239,14 @@ export default function AdminPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmPause}
+        title="Pause the whole site? 🚧"
+        message="Owners and operators will see the 'developer is working so hard to fixx everything' screen. You (admin) keep access and can turn it back on anytime."
+        onCancel={() => setConfirmPause(false)}
+        onConfirm={() => { setConfirmPause(false); applyMaintenance(true); }}
+      />
     </div>
   );
 }

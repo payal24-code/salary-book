@@ -28,6 +28,8 @@ import ArchivePage from "./pages/Archive";
 import ActivityPage from "./pages/Activity";
 import OperatorDashboard from "./pages/OperatorDashboard";
 import OperatorUnavailable from "./components/OperatorUnavailable";
+import MaintenanceScreen from "./components/MaintenanceScreen";
+import { useMaintenanceEnabled, setMaintenanceMode } from "./lib/maintenance";
 
 const NAV = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
@@ -44,6 +46,7 @@ const NAV = [
 
 function AppShell() {
   const { user, signOut, isAdmin } = useAuth();
+  const maintenanceOn = useMaintenanceEnabled();
   const [toasts, setToasts] = useState([]);
   const pushToast = useCallback((msg, tone = "success") => {
     const id = `toast_${Date.now()}_${Math.random()}`;
@@ -264,6 +267,22 @@ function AppShell() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto">
+          {isAdmin && maintenanceOn && (
+            <div className="mb-4 flex items-center justify-between gap-3 flex-wrap rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 px-4 py-3">
+              <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-200 font-medium">
+                🚧 The site is paused for everyone except you (admin).
+              </p>
+              <button
+                onClick={async () => {
+                  const { error } = await setMaintenanceMode(false, user?.id);
+                  pushToast(error ? error.message : "Site is back online ✅", error ? "danger" : "success");
+                }}
+                className="rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-2"
+              >
+                Turn site back on ✅
+              </button>
+            </div>
+          )}
           {page === "dashboard" && <Dashboard ctx={ctx} navigate={navigate} />}
           {page === "companies" && <CompaniesPage ctx={ctx} />}
           {page === "employees" && <EmployeesPage ctx={ctx} />}
@@ -335,7 +354,12 @@ function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
 }
 
 function Gate() {
-  const { session, isPasswordRecovery, isOperator, operatorInfo, operatorLoading, signOut, user } = useAuth();
+  const { session, isPasswordRecovery, isOperator, operatorInfo, operatorLoading, signOut, user, isAdmin, profileLoading } = useAuth();
+  const maintenanceOn = useMaintenanceEnabled();
+  if (maintenanceOn) {
+    if (profileLoading) return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
+    if (!isAdmin) return <MaintenanceScreen />;
+  }
   if (session === undefined) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }

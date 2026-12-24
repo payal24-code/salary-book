@@ -9,6 +9,8 @@ import OperatorDashboard from "./pages/OperatorDashboard";
 import OperatorUnavailable from "./components/OperatorUnavailable";
 import UpdateBanner from "./components/UpdateBanner";
 import Icon from "./components/Icon";
+import MaintenanceScreen from "./components/MaintenanceScreen";
+import { useMaintenanceEnabled } from "./lib/maintenance";
 
 /**
  * Operator-only entry point. It shares the exact same Supabase client,
@@ -17,7 +19,9 @@ import Icon from "./components/Icon";
  */
 function OperatorGate() {
   const { session, operatorInfo, isOperator, operatorLoading, user, signOut } = useAuth();
+  const maintenanceOn = useMaintenanceEnabled();
 
+  if (maintenanceOn) return <MaintenanceScreen />;
   if (session === undefined || operatorLoading) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }
