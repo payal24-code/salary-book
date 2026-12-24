@@ -7,7 +7,8 @@ import Icon from "../components/Icon";
 import ThemeSelector from "../components/ThemeSelector";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { Modal, Badge } from "../components/UI";
-import { beginOperation, endOperation } from "../lib/operationGuard";
+import { beginOperation, endOperation, hasPendingOperations } from "../lib/operationGuard";
+import { AUTO_REFRESH_MS } from "../lib/refreshConfig";
 import { AdvanceForm, CorrectionRequestForm } from "../components/Forms";
 
 function addOneDay(date) {
@@ -50,6 +51,11 @@ export default function OperatorDashboard() {
 
   const requestSeq = useRef(0);
   const selectedCompanyIdRef = useRef("");
+  const loadInFlight = useRef(false);
+  const advanceForRef = useRef(null);
+  const correctionForRef = useRef(null);
+  advanceForRef.current = advanceFor;
+  correctionForRef.current = correctionFor;
   const storageKey = `salarycalci.operator.company.${operatorInfo.id}`;
 
   const company = allCompanies.find((c) => c.id === selectedCompanyId) || null;
@@ -65,21 +71,21 @@ export default function OperatorDashboard() {
 
   // Assigned companies are returned by RLS (only companies linked through
   // operator_companies for this active operator).
-  useEffect(() => {
-    let cancelled = false;
-    setCompaniesLoading(true);
-    setCompaniesError("");
-    (async () => {
+  const loadCompanies = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setCompaniesLoading(true);
+      setCompaniesError("");
+    }
+    try {
       const { data, error: companiesQueryError } = await supabase
         .from("companies")
         .select("id, name, location, custom_cycle, cycle_start_day, cycle_end_day, cycle_end_offset")
         .order("created_at");
-      if (cancelled) return;
       if (companiesQueryError) {
+        if (silent) { console.warn("Auto-refresh failed:", companiesQueryError.message); return; }
         setCompaniesError(companiesQueryError.message);
         setAllCompanies([]);
         setSelectedCompanyId("");
-        setCompaniesLoading(false);
         return;
       }
       const mapped = (data || []).map(mapCompanyRow);
@@ -91,48 +97,70 @@ export default function OperatorDashboard() {
         if (mapped.some((c) => c.id === stored)) return stored;
         return mapped[0]?.id || "";
       });
-      setCompaniesLoading(false);
-    })();
-    return () => { cancelled = true; };
-  }, [operatorInfo.id, storageKey]);
+    } catch (err) {
+      if (silent) console.warn("Auto-refresh failed:", err);
+      else setCompaniesError(err.message || "Could not load companies.");
+    } finally {
+      if (!silent) setCompaniesLoading(false);
+    }
+  }, [storageKey]);
 
-  const load = useCallback(async (companyToLoad) => {
+  useEffect(() => { loadCompanies(); }, [loadCompanies]);
+
+  const load = useCallback(async (companyToLoad, { silent = false } = {}) => {
     if (!companyToLoad) return;
+    if (silent && loadInFlight.current) return;
+    loadInFlight.current = true;
     const seq = ++requestSeq.current;
     const companyId = companyToLoad.id;
-    setLoading(true);
-    setError("");
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
 
-    const month = cycleKeyForDate(companyToLoad, todayISO());
-    const range = cycleDateRange(companyToLoad, month);
-    const upper = addOneDay(range.end);
+    try {
+      const month = cycleKeyForDate(companyToLoad, todayISO());
+      const range = cycleDateRange(companyToLoad, month);
+      const upper = addOneDay(range.end);
 
-    // This RPC exposes only identity fields. The operator policy on the base
-    // employees table is removed by the phase 3 migration, so wage/rate
-    // columns cannot be fetched directly either.
-    const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
-      supabase.rpc("get_operator_employees", { p_company_id: companyId }),
-      supabase.from("attendance_days").select("*").eq("company_id", companyId).gte("day", range.start).lt("day", upper),
-      supabase.from("holidays").select("*").eq("company_id", companyId).gte("holiday_date", range.start).lt("holiday_date", upper),
-      supabase.from("month_locks").select("*").eq("company_id", companyId).eq("month", month),
-      supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper),
-      supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", month).order("created_at", { ascending: false }),
-    ]);
+      // This RPC exposes only identity fields. The operator policy on the base
+      // employees table is removed by the phase 3 migration, so wage/rate
+      // columns cannot be fetched directly either.
+      const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
+        supabase.rpc("get_operator_employees", { p_company_id: companyId }),
+        supabase.from("attendance_days").select("*").eq("company_id", companyId).gte("day", range.start).lt("day", upper),
+        supabase.from("holidays").select("*").eq("company_id", companyId).gte("holiday_date", range.start).lt("holiday_date", upper),
+        supabase.from("month_locks").select("*").eq("company_id", companyId).eq("month", month),
+        supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper),
+        supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", month).order("created_at", { ascending: false }),
+      ]);
 
-    if (seq !== requestSeq.current) return;
+      if (seq !== requestSeq.current) return;
 
-    const err = [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
-    if (err) setError(err.error.message);
-    const safeEmployees = (empRows.data || []).slice().sort((a, b) => String(a.employee_code || "").localeCompare(String(b.employee_code || "")));
-    const employeeIds = new Set(safeEmployees.map((e) => e.id));
+      const err = [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
+      if (err) {
+        if (silent) console.warn("Auto-refresh failed:", err.error.message);
+        else setError(err.error.message);
+      }
+      const safeEmployees = (empRows.data || []).slice().sort((a, b) => String(a.employee_code || "").localeCompare(String(b.employee_code || "")));
+      const employeeIds = new Set(safeEmployees.map((e) => e.id));
 
-    setEmployees(safeEmployees);
-    setDays(dayRows.data || []);
-    setHolidays((holidayRows.data || []).map((h) => ({ ...h, companyId: h.company_id, date: h.holiday_date })));
-    setLocks(lockRows.data || []);
-    setAdvances((advanceRows.data || []).filter((a) => employeeIds.has(a.employee_id)));
-    setRequests(requestRows.data || []);
-    setLoading(false);
+      if (!err || !silent) {
+        setEmployees(safeEmployees);
+        setDays(dayRows.data || []);
+        setHolidays((holidayRows.data || []).map((h) => ({ ...h, companyId: h.company_id, date: h.holiday_date })));
+        setLocks(lockRows.data || []);
+        setAdvances((advanceRows.data || []).filter((a) => employeeIds.has(a.employee_id)));
+        setRequests(requestRows.data || []);
+      }
+      setLoading(false);
+    } catch (err) {
+      if (silent) console.warn("Auto-refresh failed:", err);
+      else setError(err.message || "Could not load data.");
+      setLoading(false);
+    } finally {
+      loadInFlight.current = false;
+    }
   }, [operatorInfo.owner_id]);
 
   useEffect(() => {
@@ -154,6 +182,25 @@ export default function OperatorDashboard() {
     }
     load(company);
   }, [company, load]);
+
+  // Silently pull the latest company data every 30 seconds so owner edits and
+  // other operators' changes appear without manual refresh or a loading flash.
+  useEffect(() => {
+    if (!company) return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (hasPendingOperations()) return;
+      if (advanceForRef.current || correctionForRef.current) return;
+      loadCompanies({ silent: true });
+      load(company, { silent: true });
+    };
+    const interval = setInterval(refresh, AUTO_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [company, load, loadCompanies]);
 
   const switchCompany = (id) => {
     if (id === selectedCompanyId) return;

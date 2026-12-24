@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { attendanceSummary, cycleKeyForDate } from "./attendance";
+import { AUTO_REFRESH_MS } from "./refreshConfig";
 
 /* Maps between the DB's snake_case columns and the app's camelCase objects. */
 const toCompany = (r) => ({
@@ -84,44 +85,83 @@ export function useSalaryData(userId, pushToast) {
     pushToast?.(err.message || "Something went wrong saving that.", "danger");
   }, [pushToast]);
 
-  const reloadAll = useCallback(async () => {
+  const reloadInFlight = useRef(false);
+  const pendingReload = useRef(false);
+  const reloadAllRef = useRef(null);
+
+  const reloadAll = useCallback(async ({ silent = false } = {}) => {
     if (!userId) return;
-    setLoading(true);
-    const [pr, c, e, m, ded, a, p, h, d, l, r, act] = await Promise.all([
-      supabase.from("profiles").select("owner_code").eq("id", userId).maybeSingle(),
-      supabase.from("companies").select("*").order("created_at"),
-      supabase.from("employees").select("*").order("created_at"),
-      supabase.from("monthly_records").select("*"),
-      supabase.from("deductions").select("*"),
-      supabase.from("advances").select("*"),
-      supabase.from("payments").select("*"),
-      supabase.from("holidays").select("*").order("holiday_date"),
-      supabase.from("attendance_days").select("*").order("day"),
-      supabase.from("month_locks").select("*"),
-      supabase.from("correction_requests").select("*").order("created_at", { ascending: false }),
-      supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(300),
-    ]);
-    [pr, c, e, m, a, p, h, d, l, r, act].forEach((res) => { if (res.error) notifyError(res.error); });
-    // These arrive in follow-up migrations. If one has not been applied (or
-    // PostgREST's cache is stale), fall back instead of breaking the app.
-    if (ded.error) console.warn("deductions unavailable:", ded.error.message);
-    if (pr.error) console.warn("owner code unavailable:", pr.error.message);
-    setOwnerCodeState(pr.data?.owner_code || "");
-    setCompanies((c.data || []).map(toCompany));
-    setEmployees((e.data || []).map(toEmployee));
-    setMonthlyRecords((m.data || []).map(toRecord));
-    setDeductions((ded.data || []).map(toDeduction));
-    setAdvances((a.data || []).map(toAdvance));
-    setPayments((p.data || []).map(toPayment));
-    setHolidays((h.data || []).map(toHoliday));
-    setAttendanceDays((d.data || []).map(toAttendanceDay));
-    setMonthLocks((l.data || []).map(toLock));
-    setCorrections((r.data || []).map(toCorrection));
-    setActivityLog((act.data || []).map(toActivity));
-    setLoading(false);
+    if (reloadInFlight.current) {
+      // Never overlap requests. A silent poll simply skips; an explicit reload
+      // after a write is queued so it still picks up the latest data.
+      if (!silent) pendingReload.current = true;
+      return;
+    }
+    reloadInFlight.current = true;
+    try {
+      if (!silent) setLoading(true);
+      const [pr, c, e, m, ded, a, p, h, d, l, r, act] = await Promise.all([
+        supabase.from("profiles").select("owner_code").eq("id", userId).maybeSingle(),
+        supabase.from("companies").select("*").order("created_at"),
+        supabase.from("employees").select("*").order("created_at"),
+        supabase.from("monthly_records").select("*"),
+        supabase.from("deductions").select("*"),
+        supabase.from("advances").select("*"),
+        supabase.from("payments").select("*"),
+        supabase.from("holidays").select("*").order("holiday_date"),
+        supabase.from("attendance_days").select("*").order("day"),
+        supabase.from("month_locks").select("*"),
+        supabase.from("correction_requests").select("*").order("created_at", { ascending: false }),
+        supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(300),
+      ]);
+      [pr, c, e, m, a, p, h, d, l, r, act].forEach((res) => { if (res.error) notifyError(res.error); });
+      // These arrive in follow-up migrations. If one has not been applied (or
+      // PostgREST's cache is stale), fall back instead of breaking the app.
+      if (ded.error) console.warn("deductions unavailable:", ded.error.message);
+      if (pr.error) console.warn("owner code unavailable:", pr.error.message);
+      setOwnerCodeState(pr.data?.owner_code || "");
+      setCompanies((c.data || []).map(toCompany));
+      setEmployees((e.data || []).map(toEmployee));
+      setMonthlyRecords((m.data || []).map(toRecord));
+      setDeductions((ded.data || []).map(toDeduction));
+      setAdvances((a.data || []).map(toAdvance));
+      setPayments((p.data || []).map(toPayment));
+      setHolidays((h.data || []).map(toHoliday));
+      setAttendanceDays((d.data || []).map(toAttendanceDay));
+      setMonthLocks((l.data || []).map(toLock));
+      setCorrections((r.data || []).map(toCorrection));
+      setActivityLog((act.data || []).map(toActivity));
+      setLoading(false);
+    } catch (err) {
+      if (silent) console.warn("Auto-refresh failed:", err);
+      else notifyError(err);
+      setLoading(false);
+    } finally {
+      reloadInFlight.current = false;
+      if (pendingReload.current) {
+        pendingReload.current = false;
+        reloadAllRef.current?.();
+      }
+    }
   }, [userId, notifyError]);
+  reloadAllRef.current = reloadAll;
 
   useEffect(() => { reloadAll(); }, [reloadAll]);
+
+  // Silently pull the latest data every 30 seconds so changes made on another
+  // device (or by an operator) appear without a manual refresh or loading flash.
+  useEffect(() => {
+    if (!userId) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") reloadAll({ silent: true });
+    };
+    const interval = setInterval(refresh, AUTO_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [userId, reloadAll]);
 
   const archivedGuard = useCallback((employeeId) => {
     const employee = employees.find((e) => e.id === employeeId);
