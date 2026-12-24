@@ -35,7 +35,7 @@ export default function Dashboard({ ctx, navigate }) {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Dashboard</h1>
-        <p className="text-sm text-slate-400 mt-0.5">Overview for {cycleDisplayMonth(labelCompany, months[months.length - 1].key)}</p>
+        <p className="text-sm text-slate-400 mt-0.5">Overview for {months[months.length - 1].label}</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
