@@ -10,7 +10,7 @@ import ExcelExportDialog from "../components/ExcelExportDialog";
 export default function ReportsPage({ ctx }) {
   const {
     companies, employees, attendanceDays, holidays, grossFor, deductionFor,
-    advanceAppliedFor, advanceBalanceFor, paymentsForMonth, outstandingFor, pushToast, months, currentMonth,
+    advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth, outstandingFor, pushToast, months, currentMonth,
   } = ctx;
   const [month, setMonth] = useState(currentMonth);
   const [company, setCompany] = useState("all");
@@ -60,7 +60,7 @@ export default function ReportsPage({ ctx }) {
   const slipMonthLabel = cycleDisplayLabel(slipCo || labelCompany, month);
 
   const summaryArgs = {
-    companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor,
+    companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, advances,
     paymentsForMonth, month, attendanceDays, holidays,
   };
 

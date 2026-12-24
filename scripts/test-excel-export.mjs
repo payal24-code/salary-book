@@ -3,6 +3,7 @@ import {
   DEFAULT_EXCEL_COLUMNS,
   EXCEL_COLUMNS,
   buildEmployeeSummaryRows,
+  excelColumnWidths,
   selectExcelColumns,
 } from "../src/lib/excel.js";
 
@@ -23,6 +24,12 @@ const attendanceDays = employees.flatMap((e) =>
     otHours: d < 22 ? 2 : 0,
     lateMarks: 0,
   })));
+const advances = [
+  { employeeId: "e0", date: "2026-12-05", amount: 3000 },
+  { employeeId: "e0", date: "2026-12-20", amount: 1500 },
+  { employeeId: "e0", date: "2026-11-30", amount: 9000 },
+  { employeeId: "e0", date: "2027-01-02", amount: 7000 },
+];
 
 const summaryArgs = {
   employees,
@@ -30,6 +37,7 @@ const summaryArgs = {
   attendanceDays,
   holidays: [],
   month: "2026-12",
+  advances,
   grossFor: (id) => {
     const days = attendanceDays.filter((d) => d.employeeId === id && d.status === "present");
     const emp = employees.find((e) => e.id === id);
@@ -54,27 +62,44 @@ assert.equal(rows[0].dailyWage, 500);
 assert.equal(rows[0].otRate, 60);
 assert.equal(rows[0].basic, 22 * 500);
 assert.equal(rows[0].otPay, 44 * 60);
+assert.equal(rows[0].advanceGiven, 4500, "advance given counts entries dated inside this cycle only");
+assert.equal(rows[1].advanceGiven, 0);
+assert.ok(!("advanceUsed" in rows[0]), "advance used column is gone");
 
 assert.deepEqual(DEFAULT_EXCEL_COLUMNS, ["employeeId", "employee"]);
 const defaults = selectExcelColumns(rows, DEFAULT_EXCEL_COLUMNS);
 assert.equal(defaults.length, 100);
-assert.deepEqual(Object.keys(defaults[0]), ["Employee ID", "Employee Name"]);
-assert.equal(defaults[0]["Employee ID"], "X-1");
-assert.equal(defaults[0]["Employee Name"], "Worker 1");
+assert.deepEqual(Object.keys(defaults[0]), ["ID", "Name"]);
+assert.equal(defaults[0]["ID"], "X-1");
+assert.equal(defaults[0]["Name"], "Worker 1");
 
-const custom = selectExcelColumns(rows, ["presentDays", "otHours", "dailyWage", "otRate"]);
-assert.deepEqual(Object.keys(custom[0]), ["Daily Wage", "OT Rate", "Present Days", "OT Hours"], "output follows catalog order");
-assert.equal(custom[0]["Daily Wage"], 500);
+const custom = selectExcelColumns(rows, ["presentDays", "otHours", "dailyWage", "otRate", "advanceGiven", "advanceBalance"]);
+assert.deepEqual(
+  Object.keys(custom[0]),
+  ["Wage", "OT Rate", "Present", "OT Hrs", "Advance Given", "Adv Bal"],
+  "output follows catalog order with short headers",
+);
+assert.equal(custom[0]["Wage"], 500);
 assert.equal(custom[0]["OT Rate"], 60);
-assert.equal(custom[0]["Present Days"], 22);
-assert.equal(custom[0]["OT Hours"], 44);
-assert.ok(!("Employee Name" in custom[0]), "Employee Name can be deselected");
-assert.ok(!("Employee ID" in custom[0]), "Employee ID can be deselected");
+assert.equal(custom[0]["Present"], 22);
+assert.equal(custom[0]["OT Hrs"], 44);
+assert.equal(custom[0]["Advance Given"], 4500);
+assert.equal(custom[0]["Adv Bal"], 50);
+assert.ok(!("ID" in custom[0]), "ID can be deselected");
+assert.ok(!("Name" in custom[0]), "Name can be deselected");
 
 const all = selectExcelColumns(rows, EXCEL_COLUMNS.map((c) => c.key));
 assert.equal(Object.keys(all[0]).length, EXCEL_COLUMNS.length);
+assert.ok(Object.keys(all[0]).every((h) => h.length <= 13), "every Excel header is short");
+assert.equal(all[0]["Due"], rows[0].gross - rows[0].lateCharge - rows[0].deduction - 200 - 300, "outstanding still uses automatic advance deduction");
+
+const widths = excelColumnWidths(all);
+assert.equal(widths.length, EXCEL_COLUMNS.length);
+assert.ok(widths.every((w) => w.wch >= 8 && w.wch <= 40), "auto-sized column widths stay in a readable range");
+assert.ok(widths[Object.keys(all[0]).indexOf("Advance Given")].wch >= 15, "Advance Given column is pre-sized");
 
 console.log("ok  100 employees export as 100 rows with present days and combined OT hours");
-console.log("ok  defaults are Employee ID + Employee Name, both deselectable");
-console.log("ok  owner-selected columns (including Daily Wage and OT Rate) control the file");
+console.log("ok  Advance Given counts advances handed out in the cycle (not advance used)");
+console.log("ok  defaults are ID + Name, both deselectable, with short Excel headers");
+console.log("ok  owner-selected columns control the file and auto-sized widths need no expanding");
 console.log("\nAll Excel export tests passed.");

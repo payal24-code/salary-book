@@ -275,7 +275,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                   <th className="px-5 py-3 font-medium">Gross Salary</th>
                   <th className="px-5 py-3 font-medium">Late Charge</th>
                   <th className="px-5 py-3 font-medium">Deduction</th>
-                  <th className="px-5 py-3 font-medium">Advance Used</th>
+                  <th className="px-5 py-3 font-medium">Advance Given</th>
                   <th className="px-5 py-3 font-medium">Payments</th>
                   <th className="px-5 py-3 font-medium">Outstanding</th>
                 </tr>
@@ -283,7 +283,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <tbody>
                 {months.slice().reverse().map((m) => {
                   const g = grossFor(employee.id, m.key);
-                  const a = advanceAppliedFor(employee.id, m.key);
+                  const a = advancesForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
                   const p = paymentsForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
                   const o = outstandingFor(employee.id, m.key);
                   return (
@@ -304,7 +304,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">Advance used is worked out automatically from the shortfall on payments in each cycle. Unused advance carries forward.</p>
+          <p className="text-xs text-slate-400 px-5 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">Advance Given is the total handed out in each cycle. Any shortfall on a payment automatically uses from advance, and unused advance carries forward.</p>
         </div>
       )}
 

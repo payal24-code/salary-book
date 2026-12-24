@@ -16,7 +16,9 @@ function readSavedColumns() {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (Array.isArray(raw)) {
       // An explicit empty array is respected: the owner chose no columns.
-      return raw.filter((k) => EXCEL_COLUMNS.some((c) => c.key === k));
+      return raw
+        .map((k) => (k === "advanceUsed" ? "advanceGiven" : k))
+        .filter((k) => EXCEL_COLUMNS.some((c) => c.key === k));
     }
   } catch {
     // Ignore malformed stored preferences and fall back to the defaults.

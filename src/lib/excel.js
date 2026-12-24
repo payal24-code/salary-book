@@ -1,8 +1,22 @@
 import * as XLSX from "xlsx";
 import { cycleDateRange } from "./attendance.js";
 
+/** Size every column from its header and values so no manual widening is needed. */
+export function excelColumnWidths(rows) {
+  const headers = Object.keys(rows[0]);
+  return headers.map((header) => {
+    const width = Math.max(
+      header.length,
+      ...rows.map((row) => String(row[header] ?? "").length),
+    );
+    return { wch: Math.min(Math.max(width + 2, 8), 40) };
+  });
+}
+
 function saveSheet(rows, sheetName, fileName) {
-  const worksheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Message: "No records for this selection" }]);
+  const data = rows.length ? rows : [{ Message: "No records for this selection" }];
+  const worksheet = XLSX.utils.json_to_sheet(data);
+  worksheet["!cols"] = excelColumnWidths(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
   XLSX.writeFile(workbook, fileName);
@@ -17,45 +31,45 @@ export const EXCEL_COLUMN_GROUPS = [
   {
     label: "Identity",
     columns: [
-      { key: "employeeId", label: "Employee ID" },
-      { key: "employee", label: "Employee Name" },
+      { key: "employeeId", label: "ID" },
+      { key: "employee", label: "Name" },
       { key: "company", label: "Company" },
     ],
   },
   {
     label: "Employee rates",
     columns: [
-      { key: "dailyWage", label: "Daily Wage" },
+      { key: "dailyWage", label: "Wage" },
       { key: "otRate", label: "OT Rate" },
     ],
   },
   {
     label: "Attendance",
     columns: [
-      { key: "presentDays", label: "Present Days" },
-      { key: "absentDays", label: "Absent Days" },
-      { key: "otHours", label: "OT Hours" },
-      { key: "lateMarks", label: "Late Marks" },
+      { key: "presentDays", label: "Present" },
+      { key: "absentDays", label: "Absent" },
+      { key: "otHours", label: "OT Hrs" },
+      { key: "lateMarks", label: "Late" },
     ],
   },
   {
     label: "Salary",
     columns: [
-      { key: "basic", label: "Basic Salary" },
-      { key: "otPay", label: "Overtime Salary" },
-      { key: "gross", label: "Gross Salary" },
-      { key: "lateCharge", label: "Late Mark Charges" },
-      { key: "netPayable", label: "Salary After Late Marks" },
+      { key: "basic", label: "Basic" },
+      { key: "otPay", label: "OT Pay" },
+      { key: "gross", label: "Gross" },
+      { key: "lateCharge", label: "Late Chg" },
+      { key: "netPayable", label: "Net Pay" },
     ],
   },
   {
     label: "Deductions & payments",
     columns: [
-      { key: "deduction", label: "Deductions" },
-      { key: "advanceUsed", label: "Advance Used This Cycle" },
-      { key: "advanceBalance", label: "Unused Advance Carried Forward" },
-      { key: "payments", label: "Payments" },
-      { key: "outstanding", label: "Outstanding" },
+      { key: "deduction", label: "Deduct" },
+      { key: "advanceGiven", label: "Advance Given" },
+      { key: "advanceBalance", label: "Adv Bal" },
+      { key: "payments", label: "Paid" },
+      { key: "outstanding", label: "Due" },
     ],
   },
 ];
@@ -74,6 +88,7 @@ export function buildEmployeeSummaryRows({
   deductionFor,
   advanceAppliedFor,
   advanceBalanceFor,
+  advances = [],
   paymentsForMonth,
   month,
   attendanceDays = [],
@@ -81,15 +96,18 @@ export function buildEmployeeSummaryRows({
 }) {
   return employees.map((e) => {
     const co = companies.find((c) => c.id === e.companyId);
+    const { start, end } = cycleDateRange(co, month);
     const g = grossFor(e.id, month);
     const deduction = deductionFor(e.id, month);
-    const adv = advanceAppliedFor(e.id, month);
+    const advUsed = advanceAppliedFor(e.id, month);
+    const advanceGiven = advances
+      .filter((a) => a.employeeId === e.id && a.date >= start && a.date <= end)
+      .reduce((s, a) => s + Number(a.amount || 0), 0);
     const balance = advanceBalanceFor(e.id);
     const pay = paymentsForMonth(e.id, month).reduce((s, x) => s + x.amount, 0);
     const holidayDates = new Set(holidays
       .filter((h) => h.companyId === e.companyId)
       .map((h) => h.date));
-    const { start, end } = cycleDateRange(co, month);
     const absentDays = attendanceDays.filter((d) =>
       d.employeeId === e.id && d.day >= start && d.day <= end
       && d.status === "absent" && !holidayDates.has(d.day)).length;
@@ -110,10 +128,10 @@ export function buildEmployeeSummaryRows({
       lateCharge: g.lateCharge || 0,
       netPayable: g.netPayable ?? g.gross - (g.lateCharge || 0),
       deduction,
-      advanceUsed: adv,
+      advanceGiven,
       advanceBalance: balance,
       payments: pay,
-      outstanding: g.gross - (g.lateCharge || 0) - deduction - adv - pay,
+      outstanding: g.gross - (g.lateCharge || 0) - deduction - advUsed - pay,
     };
   });
 }

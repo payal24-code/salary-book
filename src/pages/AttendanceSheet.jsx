@@ -10,7 +10,7 @@ export default function AttendanceSheetPage({ ctx }) {
   const {
     companies, employees, attendanceDays, holidays, months, activeCycleForCompany,
     cycleForCompany, monthLockFor, pushToast, grossFor, deductionFor,
-    advanceAppliedFor, advanceBalanceFor, paymentsForMonth,
+    advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth,
   } = ctx;
   const [companyId, setCompanyId] = useState(companies[0]?.id || "all");
   const [employeeId, setEmployeeId] = useState("all");
@@ -50,7 +50,7 @@ export default function AttendanceSheetPage({ ctx }) {
       monthLabel,
       summaryArgs: {
         employees: employeeId === "all" ? workerOptions : workerOptions.filter((e) => e.id === employeeId),
-        companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor,
+        companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, advances,
         paymentsForMonth, month, attendanceDays, holidays,
       },
     });
