@@ -135,7 +135,7 @@ export default function AttendanceGrid({
           );
         })}
       </div>
-      <p className="text-[11px] text-slate-400">Tap a day to choose present or absent, OT hours and late marks. Holidays are skipped by the 7-day flag.</p>
+      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours and late marks directly. Holidays are skipped by the 7-day flag.</p>
 
       <Modal open={!!pickerDay} onClose={() => setPickerDay(null)} title={pickerDay ? `Mark attendance — ${fmtDate(pickerDay)}` : "Mark attendance"}>
         <p className="text-xs text-slate-400 mb-4">Choose the status, OT hours and late marks for this day.</p>

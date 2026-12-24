@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Badge, Row, FilterChip, StatCard, Modal, ConfirmDialog, ListTable } from "../components/UI";
 import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
-import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm, DeductionForm, CorrectionRequestForm } from "../components/Forms";
+import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm, DeductionForm } from "../components/Forms";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { inr, fmtDate } from "../lib/utils";
 import { cycleDisplayLabel, cycleDisplayMonth, todayISO } from "../lib/attendance";
@@ -14,7 +14,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
     attendanceDays, holidays, monthLockFor, cycleForCompany, activeCycleForCompany,
     upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
     deleteEmployee, archiveEmployee, updateEmployee, transferEmployee,
-    saveAttendanceDay, deleteAttendanceDay, setDeduction, submitCorrectionRequest,
+    saveAttendanceDay, deleteAttendanceDay, setDeduction,
     months, allMonths, currentMonth,
   } = ctx;
 
@@ -35,7 +35,6 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
   const [advScope, setAdvScope] = useState("all");
   const [dedModal, setDedModal] = useState(false);
-  const [correctionFor, setCorrectionFor] = useState(null);
   const [confirmDeleteDay, setConfirmDeleteDay] = useState(null);
   const [extraMonths, setExtraMonths] = useState([]);
 
@@ -165,7 +164,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">All-time Summary</h3>
               <div className="space-y-2.5 text-sm">
-                <Row label="Advances Received (all cycles)" value={inr(totalAdvancesAll)} />
+                <Row label="Advance Given (all cycles)" value={inr(totalAdvancesAll)} />
                 <Row label="Advance Used (all cycles)" value={inr(advAppliedAll)} />
                 <Row label="Unused Advance Carried Forward" value={inr(advanceBalance)} bold tone="amber" />
                 <Row label="Payments Made (all cycles)" value={inr(totalPaymentsAll)} />
@@ -198,7 +197,6 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             canEdit={!lock}
             onSave={(date, values) => saveAttendanceDay(employee.id, date, values)}
             onDelete={(day) => setConfirmDeleteDay(day)}
-            onRequestCorrection={(day) => setCorrectionFor({ day, entityType: "attendance" })}
           />
           {lock && <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 rounded-lg px-3 py-2">This month is locked. Unlock it from Calendar &amp; Month Locks to change attendance.</p>}
         </div>
@@ -237,13 +235,10 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Advances — {advScope === "all" ? "all cycles" : monthLabel}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Added in this cycle: <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(advTotal)}</span> · Used in salary this cycle: <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(advApplied)}</span></p>
             </div>
-            <div className="flex gap-2 flex-wrap">
-              <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: advScope === "all" ? empAdvancesAll : monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
-              <Button onClick={() => setAdvModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Advance</Button>
-            </div>
+            <Button onClick={() => setAdvModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Advance</Button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Received (all cycles)</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(totalAdvancesAll)}</p></div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Advance Given (all cycles)</p><p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(totalAdvancesAll)}</p></div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Used in this cycle</p><p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{inr(advApplied)}</p></div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Used (all cycles)</p><p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{inr(advAppliedAll)}</p></div>
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3"><p className="text-[11px] text-amber-600 dark:text-amber-400">Carried forward</p><p className="text-sm font-semibold text-amber-700 dark:text-amber-300">{inr(advanceBalance)}</p></div>
@@ -271,10 +266,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Payment History — {monthLabel}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Total paid this month: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{inr(payTotal)}</span></p>
             </div>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "payment", entries: monthPayments })}><Icon name="flag" size={14} /> Request correction</Button>
-              <Button onClick={() => setPayModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Payment</Button>
-            </div>
+            <Button onClick={() => setPayModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Payment</Button>
           </div>
           <ListTable rows={monthPayments} empty="No payments recorded for this month." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "payment", id })} fmtDate={fmtDate} inr={inr} />
         </div>
@@ -367,25 +359,6 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
       <Modal open={dedModal} onClose={() => setDedModal(false)} title={`Deduction — ${monthLabel}`}>
         {dedModal && <DeductionForm initial={deduction} onClose={() => setDedModal(false)} onSubmit={(data) => setDeduction(employee.id, month, data.deduction)} />}
       </Modal>
-      {correctionFor && (
-        <Modal open onClose={() => setCorrectionFor(null)} title="Request a Correction">
-          <CorrectionRequestForm
-            initial={{
-              employeeId: employee.id, month,
-              day: correctionFor.day, date: correctionFor.day,
-              entityType: correctionFor.entityType,
-              status: employeeDays.find((d) => d.day === correctionFor.day)?.status || "present",
-              otHours: employeeDays.find((d) => d.day === correctionFor.day)?.otHours || 0,
-              lateMarks: employeeDays.find((d) => d.day === correctionFor.day)?.lateMarks || 0,
-              note: employeeDays.find((d) => d.day === correctionFor.day)?.note || "",
-            }}
-            entries={correctionFor.entries || []}
-            onClose={() => setCorrectionFor(null)}
-            onSubmit={(data) => submitCorrectionRequest(data)}
-          />
-        </Modal>
-      )}
-
       <ConfirmDialog open={!!confirmDeleteDay} title="Remove attendance entry?" message="The day will become unmarked again." onCancel={() => setConfirmDeleteDay(null)} onConfirm={() => { deleteAttendanceDay(confirmDeleteDay.id); setConfirmDeleteDay(null); }} />
       <ConfirmDialog
         open={confirmArchiveEmp}
