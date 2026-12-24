@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
-import { currentMonthKey } from "../lib/utils";
+import { currentMonthKey, inr } from "../lib/utils";
 import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
 import ThemeSelector from "../components/ThemeSelector";
@@ -387,6 +387,20 @@ export default function OperatorDashboard() {
                           </button>
                         </div>
 
+                        {operatorInfo.can_add_advances && employeeAdvances.length > 0 && (
+                          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3 py-2.5">
+                            <p className="text-[11px] text-slate-400 mb-1.5">Advances this cycle · <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(employeeAdvances.reduce((s, a) => s + Number(a.amount), 0))}</span></p>
+                            <div className="space-y-1">
+                              {employeeAdvances.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((a) => (
+                                <div key={a.id} className="flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+                                  <span className="truncate">{a.date} · {a.note || "Advance payment"}</span>
+                                  <span className="font-semibold text-amber-600 dark:text-amber-400 shrink-0">{inr(Number(a.amount))}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {operatorInfo.can_mark_attendance ? (
                           <AttendanceGrid
                             employee={{ id: e.id }}
@@ -442,6 +456,7 @@ export default function OperatorDashboard() {
         <Modal open onClose={() => setAdvanceFor(null)} title={`Advance — ${advanceFor.name}`}>
           <AdvanceForm
             defaultDate={defaultAdvanceDate}
+            cycleRange={{ start, end }}
             onClose={() => setAdvanceFor(null)}
             onSubmit={(data) => addAdvance(advanceFor.id, data)}
           />

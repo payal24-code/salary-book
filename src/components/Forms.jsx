@@ -153,19 +153,23 @@ export function MonthlyRecordForm({ initial, onSubmit, onClose }) {
   );
 }
 
-export function AdvanceForm({ defaultDate, onSubmit, onClose }) {
+export function AdvanceForm({ defaultDate, cycleRange, onSubmit, onClose }) {
   const [date, setDate] = useState(defaultDate);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const handleSubmit = () => {
+    if (!date) return setError("Choose a date.");
+    if (cycleRange && (date < cycleRange.start || date > cycleRange.end)) {
+      return setError(`Choose a date within this cycle (${cycleRange.start} to ${cycleRange.end}).`);
+    }
     if (!amount || Number(amount) <= 0) return setError("Enter a valid amount.");
     onSubmit({ date, amount: Number(amount), note: note.trim() || "Advance payment" });
     onClose();
   };
   return (
     <div>
-      <Field label="Date"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Field label="Date"><TextInput type="date" value={date} min={cycleRange?.start} max={cycleRange?.end} onChange={(e) => setDate(e.target.value)} /></Field>
       <Field label="Amount (₹)"><TextInput type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500" /></Field>
       <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Medical expense" /></Field>
       {error && <p className="text-xs text-rose-600 dark:text-rose-400 -mt-2 mb-4">{error}</p>}

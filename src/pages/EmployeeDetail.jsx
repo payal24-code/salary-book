@@ -34,6 +34,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(null);
   const [advDedModal, setAdvDedModal] = useState(false);
+  const [advScope, setAdvScope] = useState("all");
   const [dedModal, setDedModal] = useState(false);
   const [correctionFor, setCorrectionFor] = useState(null);
   const [confirmDeleteDay, setConfirmDeleteDay] = useState(null);
@@ -217,11 +218,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Advances — {monthLabel}</h3>
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Advances — {advScope === "all" ? "all cycles" : monthLabel}</h3>
               <p className="text-xs text-slate-400 mt-0.5">Added in this cycle: <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(advTotal)}</span> · Used in salary this cycle: <span className="font-semibold text-amber-600 dark:text-amber-400">{inr(advApplied)}</span></p>
             </div>
             <div className="flex gap-2 flex-wrap">
-              <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
+              <Button variant="secondary" onClick={() => setCorrectionFor({ entityType: "advance", entries: advScope === "all" ? empAdvancesAll : monthAdvances })}><Icon name="flag" size={14} /> Request correction</Button>
               <Button variant="secondary" onClick={() => setAdvDedModal(true)} disabled={!!lock}><Icon name="wallet" size={14} /> Use advance this cycle</Button>
               <Button onClick={() => setAdvModal(true)} disabled={!!lock}><Icon name="plus" size={14} /> Add Advance</Button>
             </div>
@@ -233,7 +234,18 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3"><p className="text-[11px] text-amber-600 dark:text-amber-400">Carried forward</p><p className="text-sm font-semibold text-amber-700 dark:text-amber-300">{inr(advanceBalance)}</p></div>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">Advances are no longer deducted just because of their date. Set how much to use in this cycle — for example, out of ₹50,000 received, using ₹20,000 leaves ₹30,000 for later cycles.</p>
-          <ListTable rows={monthAdvances} empty="No advances added in this cycle." onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "advance", id })} fmtDate={fmtDate} inr={inr} />
+          <div className="flex gap-2 flex-wrap">
+            <FilterChip active={advScope === "all"} onClick={() => setAdvScope("all")}>All entries ({empAdvancesAll.length})</FilterChip>
+            <FilterChip active={advScope === "cycle"} onClick={() => setAdvScope("cycle")}>This cycle ({monthAdvances.length})</FilterChip>
+          </div>
+          <ListTable
+            rows={advScope === "all" ? empAdvancesAll : monthAdvances}
+            empty={advScope === "all" ? "No advance entries recorded." : "No advances added in this cycle."}
+            onDelete={lock ? undefined : (id) => setConfirmDeleteItem({ type: "advance", id })}
+            fmtDate={fmtDate}
+            inr={inr}
+            badgeFor={(a) => !monthAdvances.some((m) => m.id === a.id) ? <Badge tone="slate">Other cycle</Badge> : null}
+          />
         </div>
       )}
 
@@ -303,7 +315,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         <MonthlyRecordForm initial={{ presentDays, otHours }} onClose={() => setMonthModal(false)} onSubmit={(data) => upsertMonthlyRecord(employee.id, month, data)} />
       </Modal>
       <Modal open={advModal} onClose={() => setAdvModal(false)} title="Add Advance">
-        <AdvanceForm defaultDate={inRangeDate(todayISO())} onClose={() => setAdvModal(false)} onSubmit={(data) => addAdvance(employee.id, data)} />
+        <AdvanceForm defaultDate={inRangeDate(todayISO())} cycleRange={{ start: range.start, end: range.end }} onClose={() => setAdvModal(false)} onSubmit={(data) => addAdvance(employee.id, data)} />
       </Modal>
       <Modal open={advDedModal} onClose={() => setAdvDedModal(false)} title={`Use Advance — ${monthLabel}`}>
         {advDedModal && (

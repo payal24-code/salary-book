@@ -100,7 +100,7 @@ export function StatCard({ icon, label, value, tone, onClick }) {
   );
 }
 
-export function ListTable({ rows, empty, onDelete, fmtDate, inr }) {
+export function ListTable({ rows, empty, onDelete, fmtDate, inr, badgeFor }) {
   if (rows.length === 0) return <p className="text-center text-sm text-slate-400 py-10">{empty}</p>;
   return (
     <div className="divide-y divide-slate-50 dark:divide-slate-800">
@@ -108,7 +108,7 @@ export function ListTable({ rows, empty, onDelete, fmtDate, inr }) {
         <div key={r.id} className="flex items-center justify-between py-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-slate-400 shrink-0"><Icon name="calendar" size={15} /></div>
-            <div><p className="text-sm font-medium text-slate-700 dark:text-slate-200">{fmtDate(r.date)}</p><p className="text-xs text-slate-400">{r.note}</p></div>
+            <div><p className="text-sm font-medium text-slate-700 dark:text-slate-200">{fmtDate(r.date)}</p><p className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">{r.note}{badgeFor?.(r)}</p></div>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{inr(r.amount)}</span>
