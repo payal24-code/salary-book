@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  autoAbsentFlags, cycleDateStrings, monthDates, shortDay, weekdayShort,
+  autoAbsentFlags, cycleDateStrings, monthDates, dayMonthShort, weekdayName,
   todayISO, isHoliday, attendanceSummary,
 } from "../lib/attendance";
 import { fmtDate } from "../lib/utils";
@@ -110,8 +110,8 @@ export default function AttendanceGrid({
                 className="w-full text-left disabled:cursor-default"
                 title={holiday ? "Company holiday" : future ? "Future date" : "Choose status, OT and late marks"}
               >
-                <span className="block text-[10px] font-semibold leading-none">{shortDay(date)}</span>
-                <span className="block text-[9px] opacity-70 leading-none mt-0.5">{weekdayShort(date)}</span>
+                <span className="block text-[10px] font-semibold leading-none whitespace-nowrap">{dayMonthShort(date)}</span>
+                <span className="block text-[9px] opacity-70 leading-none mt-0.5 truncate">{weekdayName(date)}</span>
                 <span className="block text-xs font-bold leading-none mt-1.5">
                   {holiday ? "H" : rec?.status === "present" ? "P" : rec?.status === "absent" ? "A" : "·"}
                 </span>

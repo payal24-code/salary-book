@@ -2,7 +2,7 @@
 // its stored key remains the month in which it starts. Run with:
 //   node scripts/test-cycle-naming.mjs
 import assert from "node:assert/strict";
-import { cycleDisplayMonth, cycleDisplayLabel, cycleDateRange, cycleKeyForDate } from "../src/lib/attendance.js";
+import { cycleDisplayMonth, cycleDisplayLabel, cycleDateRange, cycleKeyForDate, dayMonthShort, weekdayName } from "../src/lib/attendance.js";
 import { availableMonthKeys, monthKeysBetween } from "../src/lib/utils.js";
 
 const company = {
@@ -61,5 +61,10 @@ assert.equal(cycleKeyForDate(company, "2026-06-20"), "2026-05", "June 20 belongs
 assert.ok(allKeys.includes(cycleKeyForDate(company, "2026-06-20")), "June 20 cycle is present in the month list");
 assert.equal(allKeys.length - 6, 5, "five earlier months beyond the latest six, available under Show more");
 console.log("ok  June 20 advance cycle is included in all selectable months (Feb → Dec)");
+
+assert.equal(dayMonthShort("2026-11-26"), "26 NOV", "calendar cell shows day + short month");
+assert.equal(dayMonthShort("2026-12-01"), "1 DEC", "calendar cell handles single-digit days");
+assert.equal(weekdayName("2026-11-26"), "Thursday", "calendar cell shows the full weekday name");
+console.log("ok  calendar cells show '26 NOV' with full weekday name underneath");
 
 console.log("\nAll cycle-naming tests passed.");

@@ -142,6 +142,18 @@ export function weekdayShort(date) {
   return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" }).slice(0, 2);
 }
 
+/** Compact calendar date for a cell, e.g. `26 NOV`. */
+export function dayMonthShort(date) {
+  const d = new Date(`${date}T00:00:00`);
+  const month = d.toLocaleDateString("en-IN", { month: "short" }).toUpperCase();
+  return `${d.getDate()} ${month}`;
+}
+
+/** Full weekday name for a calendar cell, e.g. `Thursday`. */
+export function weekdayName(date) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long" });
+}
+
 export function todayISO() {
   return isoDate(new Date());
 }
