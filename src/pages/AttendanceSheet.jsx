@@ -8,7 +8,7 @@ import ExcelExportDialog from "../components/ExcelExportDialog";
 
 export default function AttendanceSheetPage({ ctx }) {
   const {
-    companies, employees, attendanceDays, holidays, months, activeCycleForCompany,
+    companies, employees, attendanceDays, holidays, months, allMonths, activeCycleForCompany,
     cycleForCompany, monthLockFor, pushToast, grossFor, deductionFor,
     advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth,
   } = ctx;
@@ -73,8 +73,23 @@ export default function AttendanceSheetPage({ ctx }) {
         </div>
         <span className="text-slate-200 hidden sm:inline">|</span>
         <div className="flex gap-1.5 flex-wrap">
-          {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{cycleDisplayMonth(labelCompany, m.key)}</FilterChip>)}
+          {[...new Set([...months.map((m) => m.key), month])].sort().map((key) => (
+            <FilterChip key={key} active={month === key} onClick={() => setMonth(key)}>{cycleDisplayMonth(labelCompany, key)}</FilterChip>
+          ))}
         </div>
+        {allMonths.some((m) => !months.some((r) => r.key === m.key)) && (
+          <select
+            aria-label="More months"
+            value={months.some((r) => r.key === month) ? "" : month}
+            onChange={(e) => { if (e.target.value) setMonth(e.target.value); }}
+            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
+          >
+            <option value="">More months…</option>
+            {allMonths.filter((m) => !months.some((r) => r.key === m.key)).slice().reverse().map((m) => (
+              <option key={m.key} value={m.key}>{cycleDisplayMonth(labelCompany, m.key)}</option>
+            ))}
+          </select>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

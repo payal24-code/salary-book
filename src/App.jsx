@@ -8,7 +8,7 @@ import {
   advanceBalance,
   advanceTotal,
 } from "./lib/advanceLedger.js";
-import { getRecentMonths, currentMonthKey } from "./lib/utils";
+import { getRecentMonths, currentMonthKey, availableMonthKeys } from "./lib/utils";
 import { cycleDateRange, cycleKeyForDate, todayISO } from "./lib/attendance";
 import Icon from "./components/Icon";
 import ThemeSelector from "./components/ThemeSelector";
@@ -54,6 +54,28 @@ function AppShell() {
   const data = useSalaryData(user?.id, pushToast);
   const months = useMemo(() => getRecentMonths(6), []);
   const currentMonth = currentMonthKey();
+  const allMonthKeys = useMemo(
+    () => availableMonthKeys({
+      companies: data.companies,
+      employees: data.employees,
+      dates: [
+        ...data.advances,
+        ...data.payments,
+        ...data.attendanceDays,
+        ...data.holidays.map((h) => ({ date: h.date, companyId: h.companyId })),
+      ],
+      keys: [
+        ...data.monthlyRecords.map((r) => r.month),
+        ...data.deductions.map((d) => d.month),
+        ...data.monthLocks.map((l) => l.month),
+        ...data.corrections.map((c) => c.month),
+      ],
+      current: currentMonth,
+    }),
+    [data.companies, data.employees, data.advances, data.payments, data.attendanceDays,
+      data.holidays, data.monthlyRecords, data.deductions, data.monthLocks, data.corrections, currentMonth],
+  );
+  const allMonths = useMemo(() => allMonthKeys.map((key) => ({ key, label: key })), [allMonthKeys]);
 
   // Archived workers are frozen and live only in the Archive tile. Everywhere
   // else in the app works from the active list below.
@@ -181,7 +203,7 @@ function AppShell() {
   }, [search, activeEmployees]);
 
   const ctx = {
-    ...data, employees: activeEmployees, archivedEmployees, months, currentMonth,
+    ...data, employees: activeEmployees, archivedEmployees, months, allMonths, allMonthKeys, currentMonth,
     grossFor, deductionFor, advancesForMonth, paymentsForMonth,
     advanceAppliedFor, advanceAppliedAll, advanceTotalFor, advanceBalanceFor,
     outstandingFor, totalOutstanding, totalAdvancesAll, totalAdvanceBalance,

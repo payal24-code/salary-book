@@ -1,36 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import Icon from "../components/Icon";
-import { Button, Row, FilterChip } from "../components/UI";
+import { Button, Row } from "../components/UI";
 import { inr } from "../lib/utils";
 import { cycleDisplayLabel, cycleDisplayMonth } from "../lib/attendance";
-import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
 import { downloadSalarySlip } from "../lib/pdf";
 import ExcelExportDialog from "../components/ExcelExportDialog";
 
 export default function ReportsPage({ ctx }) {
   const {
     companies, employees, attendanceDays, holidays, grossFor, deductionFor,
-    advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth, outstandingFor, pushToast, months, currentMonth,
+    advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth, outstandingFor, pushToast,
+    allMonths, currentMonth,
   } = ctx;
   const [month, setMonth] = useState(currentMonth);
   const [company, setCompany] = useState("all");
-  const [worker, setWorker] = useState("all");
-  const [grouping, setGrouping] = useState("daily");
   const [slipEmployee, setSlipEmployee] = useState(employees[0]?.id || "");
   const [exportDialog, setExportDialog] = useState(null);
-
-  useEffect(() => { setWorker("all"); }, [company]);
 
   const selectedCompany = companies.find((c) => c.id === company);
   const labelCompany = selectedCompany || companies[0];
   const scopedEmployees = employees.filter((e) => company === "all" || e.companyId === company);
-  const workerOptions = company === "all" ? employees : scopedEmployees;
-
-  const attendanceRows = useMemo(() => buildAttendanceReportRows({
-    employees, companies, attendanceDays, holidays, month, grouping,
-    scopeCompanyId: company, scopeEmployeeId: worker,
-  }), [employees, companies, attendanceDays, holidays, month, grouping, company, worker]);
-  const attendanceTotals = useMemo(() => summarizeAttendanceRows(attendanceRows), [attendanceRows]);
 
   const summary = scopedEmployees.reduce((acc, e) => {
     const g = grossFor(e.id, month);
@@ -55,24 +44,12 @@ export default function ReportsPage({ ctx }) {
   const slipDeduction = slipEmp ? deductionFor(slipEmp.id, month) : 0;
 
   const companyLabel = company === "all" ? "All Companies" : companies.find((c) => c.id === company)?.name || "Report";
-  const workerLabel = worker === "all" ? "All Workers" : employees.find((e) => e.id === worker)?.name || "Worker";
   const scopeMonthLabel = cycleDisplayLabel(labelCompany, month);
   const slipMonthLabel = cycleDisplayLabel(slipCo || labelCompany, month);
 
   const summaryArgs = {
     companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, advances,
     paymentsForMonth, month, attendanceDays, holidays,
-  };
-
-  const handleAttendanceDownload = () => {
-    setExportDialog({
-      scopeLabel: `${companyLabel}_${workerLabel}`,
-      monthLabel: scopeMonthLabel,
-      summaryArgs: {
-        ...summaryArgs,
-        employees: worker === "all" ? scopedEmployees : scopedEmployees.filter((e) => e.id === worker),
-      },
-    });
   };
 
   const handleSlipDownload = () => {
@@ -99,96 +76,22 @@ export default function ReportsPage({ ctx }) {
     <div className="space-y-6">
       <div><h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Reports</h1><p className="text-sm text-slate-400 mt-0.5">Attendance sheets, salary summaries and printable slips</p></div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5 flex-wrap">{months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{cycleDisplayMonth(labelCompany, m.key)}</FilterChip>)}</div>
-        <span className="text-slate-200 hidden sm:inline">|</span>
-        <div className="flex gap-1.5 flex-wrap">
-          <FilterChip active={company === "all"} onClick={() => setCompany("all")}>All Companies</FilterChip>
-          {companies.map((c) => <FilterChip key={c.id} active={company === c.id} onClick={() => setCompany(c.id)}>{c.name}</FilterChip>)}
-        </div>
-      </div>
-
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-5">
-        <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Attendance & Salary Sheet</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {workerLabel} · {companyLabel} · {scopeMonthLabel}
-            </p>
-          </div>
-          <Button variant="secondary" onClick={handleAttendanceDownload}><Icon name="download" size={15} /> Export Attendance</Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          <span className="text-[11px] text-slate-400 mr-1">View</span>
-          {[{ key: "daily", label: "Daily" }, { key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" }].map((g) => (
-            <FilterChip key={g.key} active={grouping === g.key} onClick={() => setGrouping(g.key)}>{g.label}</FilterChip>
-          ))}
-          <span className="text-slate-200 hidden sm:inline mx-1">|</span>
-          <select value={worker} onChange={(e) => setWorker(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300">
-            <option value="all">All workers</option>
-            {workerOptions.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ""}</option>)}
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          Month
+          <select value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
+            {allMonths.slice().reverse().map((m) => (
+              <option key={m.key} value={m.key}>{cycleDisplayMonth(labelCompany, m.key)}</option>
+            ))}
           </select>
-          <span className="text-[11px] text-slate-400 ml-auto">{attendanceRows.length} rows</span>
-        </div>
-
-        <div className="overflow-auto max-h-[28rem] border border-slate-100 dark:border-slate-800 rounded-xl">
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950 text-slate-400">
-              <tr>
-                <th className="px-3 py-2.5 text-left font-medium">{grouping === "daily" ? "Date" : "Period"}</th>
-                <th className="px-3 py-2.5 text-left font-medium">Worker</th>
-                <th className="px-3 py-2.5 text-left font-medium">Company</th>
-                {grouping === "daily" && <th className="px-3 py-2.5 text-left font-medium">Status</th>}
-                <th className="px-3 py-2.5 text-right font-medium">Days</th>
-                <th className="px-3 py-2.5 text-right font-medium">OT</th>
-                <th className="px-3 py-2.5 text-right font-medium">Late</th>
-                <th className="px-3 py-2.5 text-right font-medium">Basic</th>
-                <th className="px-3 py-2.5 text-right font-medium">OT Pay</th>
-                <th className="px-3 py-2.5 text-right font-medium">Late Charge</th>
-                <th className="px-3 py-2.5 text-right font-medium">Net Earned</th>
-              </tr>
-            </thead>
-            <tbody>
-              {attendanceRows.slice(0, 200).map((r, i) => (
-                <tr key={`${r.period}_${r.employee}_${i}`} className="border-t border-slate-50 dark:border-slate-800">
-                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.periodLabel}</td>
-                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.employee}{r.employeeId ? ` · ${r.employeeId}` : ""}</td>
-                  <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{r.company}</td>
-                  {grouping === "daily" && <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{r.status}</td>}
-                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{r.presentDays}</td>
-                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{r.otHours}</td>
-                  <td className="px-3 py-2 text-right text-rose-600 dark:text-rose-400">{r.lateMarks}</td>
-                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{inr(r.basic)}</td>
-                  <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{inr(r.otPay)}</td>
-                  <td className="px-3 py-2 text-right text-amber-600 dark:text-amber-400">{inr(r.lateCharge)}</td>
-                  <td className="px-3 py-2 text-right font-semibold text-slate-800 dark:text-slate-100">{inr(r.salaryEarned)}</td>
-                </tr>
-              ))}
-              {attendanceRows.length === 0 && (
-                <tr><td colSpan={grouping === "daily" ? 11 : 10} className="px-3 py-8 text-center text-slate-400">No attendance rows for this selection.</td></tr>
-              )}
-            </tbody>
-            {attendanceRows.length > 0 && (
-              <tfoot className="sticky bottom-0 bg-indigo-50/80 dark:bg-indigo-950/80 text-slate-700 dark:text-slate-200 font-semibold">
-                <tr>
-                  <td className="px-3 py-2.5" colSpan={grouping === "daily" ? 4 : 3}>Total</td>
-                  <td className="px-3 py-2.5 text-right">{attendanceTotals.presentDays}</td>
-                  <td className="px-3 py-2.5 text-right">{attendanceTotals.otHours}</td>
-                  <td className="px-3 py-2.5 text-right text-rose-600 dark:text-rose-400">{attendanceTotals.lateMarks}</td>
-                  <td className="px-3 py-2.5 text-right">{inr(attendanceTotals.basic)}</td>
-                  <td className="px-3 py-2.5 text-right">{inr(attendanceTotals.otPay)}</td>
-                  <td className="px-3 py-2.5 text-right text-amber-600 dark:text-amber-400">{inr(attendanceTotals.lateCharge)}</td>
-                  <td className="px-3 py-2.5 text-right">{inr(attendanceTotals.salaryEarned)}</td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-        {attendanceRows.length > 200 && <p className="text-[11px] text-slate-400 mt-2">Showing the first 200 daily rows on screen. Excel export is one summary row per employee.</p>}
-        {company === "all" && selectedCompany?.customCycle === undefined && (
-          <p className="text-[11px] text-slate-400 mt-2">Each company follows its own attendance cycle when one is configured.</p>
-        )}
+        </label>
+        <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          Company
+          <select value={company} onChange={(e) => setCompany(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
+            <option value="all">All Companies</option>
+            {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4">

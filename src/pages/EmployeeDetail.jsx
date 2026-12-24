@@ -15,7 +15,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
     upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
     deleteEmployee, archiveEmployee, updateEmployee, transferEmployee,
     saveAttendanceDay, deleteAttendanceDay, setDeduction, submitCorrectionRequest,
-    months, currentMonth,
+    months, allMonths, currentMonth,
   } = ctx;
 
   const employee = employees.find((e) => e.id === employeeId);
@@ -37,6 +37,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [dedModal, setDedModal] = useState(false);
   const [correctionFor, setCorrectionFor] = useState(null);
   const [confirmDeleteDay, setConfirmDeleteDay] = useState(null);
+  const [extraMonths, setExtraMonths] = useState([]);
 
   if (!employee) {
     return (
@@ -68,6 +69,10 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const empPaymentsAll = payments.filter((p) => p.employeeId === employee.id).sort((a, b) => (a.date < b.date ? 1 : -1));
   const totalAdvancesAll = empAdvancesAll.reduce((s, a) => s + a.amount, 0);
   const totalPaymentsAll = empPaymentsAll.reduce((s, p) => s + p.amount, 0);
+  const recentKeys = months.map((m) => m.key);
+  const olderMonths = allMonths.filter((m) => !recentKeys.includes(m.key));
+  const chipKeys = [...new Set([...recentKeys, ...(recentKeys.includes(month) ? [] : [month])])].sort();
+  const historyKeys = [...new Set([...recentKeys, ...extraMonths, ...(recentKeys.includes(month) ? [] : [month])])].sort();
 
   return (
     <div className="space-y-6">
@@ -114,8 +119,21 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           <Icon name="calendar" size={15} className="text-slate-400" />
           <span className="text-xs text-slate-400 mr-1">Viewing:</span>
           <div className="flex gap-1.5 flex-wrap">
-            {months.map((m) => <FilterChip key={m.key} active={month === m.key} onClick={() => setMonth(m.key)}>{cycleDisplayMonth(company, m.key)}</FilterChip>)}
+            {chipKeys.map((key) => <FilterChip key={key} active={month === key} onClick={() => setMonth(key)}>{cycleDisplayMonth(company, key)}</FilterChip>)}
           </div>
+          {olderMonths.length > 0 && (
+            <select
+              aria-label="More months"
+              value={recentKeys.includes(month) ? "" : month}
+              onChange={(e) => { if (e.target.value) setMonth(e.target.value); }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
+            >
+              <option value="">More months…</option>
+              {olderMonths.slice().reverse().map((m) => (
+                <option key={m.key} value={m.key}>{cycleDisplayMonth(company, m.key)}</option>
+              ))}
+            </select>
+          )}
           <span className="text-[11px] text-slate-400">{range.start} → {range.end}</span>
         </div>
       )}
@@ -264,6 +282,32 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
 
       {tab === "history" && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between gap-3 flex-wrap px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+            <p className="text-xs text-slate-400">Showing {historyKeys.length} month{historyKeys.length === 1 ? "" : "s"} · latest 6 by default</p>
+            <div className="flex items-center gap-2">
+              {extraMonths.length > 0 && (
+                <button type="button" onClick={() => setExtraMonths([])} className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">Last 6 only</button>
+              )}
+              {olderMonths.length > 0 && (
+                <select
+                  aria-label="Show more months"
+                  value=""
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "all") setExtraMonths(olderMonths.map((m) => m.key));
+                    else if (value) setExtraMonths((prev) => [...new Set([...prev, value])].sort());
+                  }}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300"
+                >
+                  <option value="">Show more months…</option>
+                  {olderMonths.slice().reverse().map((m) => (
+                    <option key={m.key} value={m.key}>{cycleDisplayMonth(company, m.key)}</option>
+                  ))}
+                  <option value="all">All earlier months</option>
+                </select>
+              )}
+            </div>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -281,14 +325,14 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                 </tr>
               </thead>
               <tbody>
-                {months.slice().reverse().map((m) => {
-                  const g = grossFor(employee.id, m.key);
-                  const a = advancesForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
-                  const p = paymentsForMonth(employee.id, m.key).reduce((s, x) => s + x.amount, 0);
-                  const o = outstandingFor(employee.id, m.key);
+                {historyKeys.slice().reverse().map((key) => {
+                  const g = grossFor(employee.id, key);
+                  const a = advancesForMonth(employee.id, key).reduce((s, x) => s + x.amount, 0);
+                  const p = paymentsForMonth(employee.id, key).reduce((s, x) => s + x.amount, 0);
+                  const o = outstandingFor(employee.id, key);
                   return (
-                    <tr key={m.key} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
-                      <td className="px-5 py-3.5 font-medium text-slate-700 dark:text-slate-200">{cycleDisplayMonth(company, m.key)}</td>
+                    <tr key={key} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
+                      <td className="px-5 py-3.5 font-medium text-slate-700 dark:text-slate-200">{cycleDisplayMonth(company, key)}</td>
                       <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{g.presentDays}</td>
                       <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{g.otHours}</td>
                       <td className="px-5 py-3.5 text-rose-600 dark:text-rose-400">{g.lateMarks}</td>

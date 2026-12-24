@@ -3,6 +3,7 @@
 //   node scripts/test-cycle-naming.mjs
 import assert from "node:assert/strict";
 import { cycleDisplayMonth, cycleDisplayLabel, cycleDateRange, cycleKeyForDate } from "../src/lib/attendance.js";
+import { availableMonthKeys, monthKeysBetween } from "../src/lib/utils.js";
 
 const company = {
   customCycle: true,
@@ -43,5 +44,22 @@ console.log("ok  stored cycle keys remain the start month (no records shifted)")
 // The long label includes the real dates for custom cycles.
 assert.match(cycleDisplayLabel(company, "2026-12"), /^January 2027 \(26 Dec – 25 Jan\)$/);
 console.log(`ok  long label: "${cycleDisplayLabel(company, "2026-12")}"`);
+
+// Every cycle from the earliest data to the current month stays selectable,
+// including a June 20 advance under a custom 26 → 25 cycle.
+const companies = [{ id: "c1", ...company }];
+const employees = [{ id: "e1", companyId: "c1" }];
+const allKeys = availableMonthKeys({
+  companies,
+  employees,
+  dates: [{ employeeId: "e1", date: "2026-06-20", amount: 3600 }],
+  keys: ["2026-02", "2026-12"],
+  current: "2026-12",
+});
+assert.deepEqual(allKeys, monthKeysBetween("2026-02", "2026-12"), "continuous months from earliest data to current");
+assert.equal(cycleKeyForDate(company, "2026-06-20"), "2026-05", "June 20 belongs to the cycle labelled June 2026");
+assert.ok(allKeys.includes(cycleKeyForDate(company, "2026-06-20")), "June 20 cycle is present in the month list");
+assert.equal(allKeys.length - 6, 5, "five earlier months beyond the latest six, available under Show more");
+console.log("ok  June 20 advance cycle is included in all selectable months (Feb → Dec)");
 
 console.log("\nAll cycle-naming tests passed.");
