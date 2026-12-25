@@ -1,4 +1,14 @@
-# Salary Calci — SaaS edition
+# SalaryBook
+
+Daily-wage payroll without the spreadsheet chaos — attendance, overtime, late marks,
+extra paid days, advances, deductions, payments, and Excel/PDF reports.
+
+- **Owner web app:** https://salary-book-app.vercel.app
+- **Operator APK:** **SalaryBook Operator** (sideloaded Android app, signed self-hosted OTA — no Play Store or APK reinstall for web updates)
+- **Source:** https://github.com/payal24-code/salary-book
+
+Both apps use the same Supabase project, auth, tables and RLS policies. Owner and
+operator entry points share one codebase (`/` for owners, `operator.html` for operators).
 
 ## Operator APK, self-hosted OTA, themes & cycle labels (Phase 8)
 
@@ -87,7 +97,7 @@ Then in Android Studio:
    with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 3. Build a **release** APK. Output: `android/app/release/app-release.apk`.
 4. Copy the APK to the Android phone, enable **Install unknown apps** for the
-   file manager/browser, and install it. Open **Salary Calci Operator** and log
+   file manager/browser, and install it. Open **SalaryBook Operator** and log
    in with an operator email and password.
 
 `npm run cap:sync` must be rerun after any native change (see table below). A
@@ -474,7 +484,7 @@ only uses the same `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` as before.
 ---
 
 
-This is the rebuilt version of your Salary Calci app: a proper Vite build (no CDN/Babel-in-browser),
+This is the rebuilt version of your SalaryBook app: a proper Vite build (no CDN/Babel-in-browser),
 real accounts via Supabase Auth, a shared Postgres database instead of localStorage, and real
 PDF/Excel export in the Reports page.
 
