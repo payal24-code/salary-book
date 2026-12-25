@@ -226,12 +226,19 @@ export default function OperatorDashboard() {
     }
   };
 
-  const saveAttendance = async (employeeId, day, { status, otHours, lateMarks, note }) => {
+  const saveAttendance = async (employeeId, day, { status, otHours, lateMarks, extraDay, note }) => {
     if (!company || loading || locked || !operatorInfo.can_mark_attendance) return;
     const activeCompany = company;
     const companyId = activeCompany.id;
     return guarded(async () => {
       const mark = status === "absent" ? "absent" : "present";
+      let finalExtra = mark === "present" && !!extraDay;
+      if (finalExtra) {
+        const used = days.filter((d) =>
+          d.employee_id === employeeId && d.day >= start && d.day <= end && d.day !== day && d.status === "present" && !!d.extra_day
+        ).length;
+        if (used >= 5) { setError("This employee already has 5 extra paid days in this cycle."); return; }
+      }
       const { error: saveError } = await supabase.from("attendance_days").upsert({
         owner_id: operatorInfo.owner_id,
         company_id: companyId,
@@ -240,6 +247,7 @@ export default function OperatorDashboard() {
         status: mark,
         ot_hours: mark === "present" ? Number(otHours) || 0 : 0,
         late_marks: mark === "present" ? Math.max(0, Math.floor(Number(lateMarks) || 0)) : 0,
+        extra_day: finalExtra,
         note: note || null,
         entered_by: user.id,
       }, { onConflict: "employee_id,day" });
@@ -457,6 +465,7 @@ export default function OperatorDashboard() {
                             days={employeeDays.map((d) => ({
                               id: d.id, employeeId: d.employee_id, day: d.day,
                               status: d.status, otHours: Number(d.ot_hours), lateMarks: Number(d.late_marks || 0),
+                              extraDay: !!d.extra_day,
                               note: d.note || "",
                             }))}
                             holidays={holidays}

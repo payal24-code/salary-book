@@ -152,6 +152,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <div className="space-y-2.5 text-sm">
                 <Row label={`Basic Salary (${presentDays} days × ${inr(employee.dailyWage)})`} value={inr(basic)} />
                 <Row label={`Overtime (${otHours} hrs × ${inr(employee.otRate)})`} value={inr(ot)} />
+                <Row label={`Extra Paid Days (${extraDays || 0} × ${inr(employee.dailyWage)})`} value={inr(extraPay || 0)} tone={extraDays ? "indigo" : undefined} />
                 <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold /></div>
                 <Row label={`Late Marks (${lateMarks} × ${inr(employee.otRate)})`} value={"- " + inr(lateCharge)} tone="amber" />
                 <Row label="Salary After Late Marks" value={inr(netPayable)} />
@@ -305,10 +306,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
               <thead>
                 <tr className="text-left text-xs text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <th className="px-5 py-3 font-medium">Month</th>
-                  <th className="px-5 py-3 font-medium">Present Days</th>
-                  <th className="px-5 py-3 font-medium">OT Hours</th>
-                  <th className="px-5 py-3 font-medium">Late Marks</th>
-                  <th className="px-5 py-3 font-medium">Gross Salary</th>
+                  <th className="px-5 py-3 font-medium">Present</th>
+                  <th className="px-5 py-3 font-medium">OT Hrs</th>
+                  <th className="px-5 py-3 font-medium">Late</th>
+                  <th className="px-5 py-3 font-medium">Extra</th>
+                  <th className="px-5 py-3 font-medium">Gross</th>
                   <th className="px-5 py-3 font-medium">Late Charge</th>
                   <th className="px-5 py-3 font-medium">Deduction</th>
                   <th className="px-5 py-3 font-medium">Advance Given</th>
@@ -328,6 +330,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                       <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{g.presentDays}</td>
                       <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400">{g.otHours}</td>
                       <td className="px-5 py-3.5 text-rose-600 dark:text-rose-400">{g.lateMarks}</td>
+                      <td className="px-5 py-3.5 text-indigo-600 dark:text-indigo-400">{g.extraDays || 0}</td>
                       <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">{inr(g.gross)}</td>
                       <td className="px-5 py-3.5 text-rose-600 dark:text-rose-400">{inr(g.lateCharge)}</td>
                       <td className="px-5 py-3.5 text-amber-600 dark:text-amber-400">{inr(g.deduction)}</td>

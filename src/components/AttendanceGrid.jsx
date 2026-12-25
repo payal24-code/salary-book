@@ -19,7 +19,7 @@ export default function AttendanceGrid({
   const monthDays = company ? cycleDateStrings(company, month) : monthDates(month);
   const today = todayISO();
   const [pickerDay, setPickerDay] = useState(null);
-  const [pickerDraft, setPickerDraft] = useState({ status: "present", otHours: "", lateMarks: "" });
+  const [pickerDraft, setPickerDraft] = useState({ status: "present", otHours: "", lateMarks: "", extraDay: false });
   const byDay = Object.fromEntries(days.map((d) => [d.day, d]));
   const summary = attendanceSummary(days);
   const flags = showFlag
@@ -36,6 +36,7 @@ export default function AttendanceGrid({
       status,
       otHours: present ? patch.otHours ?? current?.otHours ?? 0 : 0,
       lateMarks: present ? patch.lateMarks ?? current?.lateMarks ?? 0 : 0,
+      extraDay: present ? patch.extraDay ?? current?.extraDay ?? false : false,
       note: current?.note || "",
     });
   };
@@ -47,6 +48,7 @@ export default function AttendanceGrid({
       status: rec?.status || "present",
       otHours: rec?.otHours ?? "",
       lateMarks: rec?.lateMarks ?? "",
+      extraDay: !!rec?.extraDay,
     });
     setPickerDay(date);
   };
@@ -55,7 +57,8 @@ export default function AttendanceGrid({
     const present = pickerDraft.status === "present";
     const otHours = present ? (Number(pickerDraft.otHours) || 0) : 0;
     const lateMarks = present ? Math.max(0, Math.floor(Number(pickerDraft.lateMarks) || 0)) : 0;
-    saveDay(pickerDay, { status: pickerDraft.status, otHours, lateMarks });
+    const extraDay = present ? !!pickerDraft.extraDay : false;
+    saveDay(pickerDay, { status: pickerDraft.status, otHours, lateMarks, extraDay });
     setPickerDay(null);
   };
   const clearDay = () => {
@@ -73,6 +76,7 @@ export default function AttendanceGrid({
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400" /> Holiday {holidayCount}</span>
           <span>OT {summary.otHours} hr</span>
           <span className="text-rose-600 dark:text-rose-400">Late {summary.lateMarks}</span>
+          <span className="text-indigo-600 dark:text-indigo-400">Extra {summary.extraDays || 0}/5</span>
         </div>
         {locked && <span className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
       </div>
@@ -108,13 +112,18 @@ export default function AttendanceGrid({
                 disabled={!editable || holiday}
                 onClick={() => openPicker(date)}
                 className="w-full text-left disabled:cursor-default"
-                title={holiday ? "Company holiday" : future ? "Future date" : "Choose status, OT and late marks"}
+                title={holiday ? "Company holiday" : future ? "Future date" : "Choose status, OT, late marks and extra day"}
               >
                 <span className="block text-[10px] font-semibold leading-none whitespace-nowrap">{dayMonthShort(date)}</span>
                 <span className="block text-[9px] opacity-70 leading-none mt-0.5 truncate">{weekdayName(date)}</span>
-                <span className="block text-xs font-bold leading-none mt-1.5">
-                  {holiday ? "H" : rec?.status === "present" ? "P" : rec?.status === "absent" ? "A" : "·"}
-                </span>
+                <div className="mt-1.5 flex items-center gap-1">
+                  <span className="block text-xs font-bold leading-none">
+                    {holiday ? "H" : rec?.status === "present" ? "P" : rec?.status === "absent" ? "A" : "·"}
+                  </span>
+                  {rec?.extraDay && rec?.status === "present" && (
+                    <span className="inline-flex items-center rounded bg-indigo-100 dark:bg-indigo-900 px-1 py-0.5 text-[8px] font-bold leading-none text-indigo-700 dark:text-indigo-300">+1</span>
+                  )}
+                </div>
                 {(rec?.otHours > 0 || rec?.lateMarks > 0) && (
                   <span className="block text-[9px] leading-none mt-1 truncate">
                     {rec.otHours > 0 ? `OT ${rec.otHours}` : ""}
@@ -135,10 +144,10 @@ export default function AttendanceGrid({
           );
         })}
       </div>
-      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours and late marks directly. Holidays are skipped by the 7-day flag.</p>
+      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours, late marks and extra paid day. Extra day adds one day's wage (max 5 per cycle). Holidays are skipped by the 7-day flag.</p>
 
       <Modal open={!!pickerDay} onClose={() => setPickerDay(null)} title={pickerDay ? `Mark attendance — ${fmtDate(pickerDay)}` : "Mark attendance"}>
-        <p className="text-xs text-slate-400 mb-4">Choose the status, OT hours and late marks for this day.</p>
+        <p className="text-xs text-slate-400 mb-4">Choose the status, OT hours, late marks and whether this was an extra paid day.</p>
         <div className="grid grid-cols-2 gap-2 mb-4">
           <button
             type="button"
@@ -184,8 +193,21 @@ export default function AttendanceGrid({
             />
           </label>
         </div>
+        <label className={`flex items-start gap-3 rounded-xl border px-3 py-3 mb-3 ${pickerDraft.status === "present" ? "border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40" : "border-slate-200 dark:border-slate-700 opacity-60"}`}>
+          <input
+            type="checkbox"
+            checked={pickerDraft.status === "present" && !!pickerDraft.extraDay}
+            disabled={pickerDraft.status !== "present"}
+            onChange={(e) => setPickerDraft((d) => ({ ...d, extraDay: e.target.checked }))}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <span>
+            <span className="block text-sm font-medium text-slate-700 dark:text-slate-200">Extra paid day</span>
+            <span className="block text-[11px] text-slate-500 dark:text-slate-400">Mark when the worker did enough work to earn one extra day's wage. Max 5 per cycle.</span>
+          </span>
+        </label>
         <p className="text-[11px] text-slate-400 mb-4">
-          OT hours are paid at the employee's OT rate. Each late mark is charged as one hour at that same rate and is deducted from salary.
+          OT hours are paid at the employee's OT rate. Each late mark is charged as one hour at that same rate and is deducted from salary. Extra day adds one daily wage.
         </p>
 
         {onDelete && pickerRec && (

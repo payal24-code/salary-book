@@ -110,7 +110,7 @@ function AppShell() {
   const grossFor = useCallback((employeeId, month) => {
     const rec = data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month);
     const emp = activeEmployees.find((e) => e.id === employeeId);
-    if (!emp) return { presentDays: 0, otHours: 0, lateMarks: 0, basic: 0, ot: 0, gross: 0, lateCharge: 0, netPayable: 0, deduction: 0 };
+    if (!emp) return { presentDays: 0, otHours: 0, lateMarks: 0, extraDays: 0, basic: 0, ot: 0, gross: 0, lateCharge: 0, netPayable: 0, deduction: 0 };
     const company = data.companies.find((c) => c.id === emp.companyId);
     const { start, end } = cycleDateRange(company, month);
     const daily = data.attendanceDays.filter((d) => d.employeeId === employeeId && d.day >= start && d.day <= end);
@@ -123,13 +123,18 @@ function AppShell() {
     const lateMarks = daily.length
       ? daily.filter((d) => d.status === "present").reduce((s, d) => s + (d.lateMarks || 0), 0)
       : 0;
+    const extraDays = daily.length
+      ? daily.filter((d) => d.status === "present" && d.extraDay).length
+      : 0;
     const basic = presentDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
-    const gross = basic + ot;
+    // Extra paid day: each marked day pays one additional daily wage (max 5 per cycle, enforced on save).
+    const extraPay = extraDays * emp.dailyWage;
+    const gross = basic + ot + extraPay;
     // One late mark is charged as one hour at the employee's existing OT rate.
     const lateCharge = lateMarks * emp.otRate;
     return {
-      presentDays, otHours, lateMarks, basic, ot, gross, lateCharge,
+      presentDays, otHours, lateMarks, extraDays, basic, ot, extraPay, gross, lateCharge,
       netPayable: gross - lateCharge,
       deduction: deductionFor(employeeId, month),
     };

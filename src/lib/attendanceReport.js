@@ -1,21 +1,24 @@
 import { cycleDateStrings, formatDateShort, todayISO } from "./attendance";
 
 function emptyTotals() {
-  return { presentDays: 0, absentDays: 0, otHours: 0, lateMarks: 0, basic: 0, otPay: 0, lateCharge: 0, salaryEarned: 0 };
+  return { presentDays: 0, absentDays: 0, otHours: 0, lateMarks: 0, extraDays: 0, basic: 0, otPay: 0, extraPay: 0, lateCharge: 0, salaryEarned: 0 };
 }
 
-function addDay(totals, emp, { present = false, absent = false, otHours = 0, lateMarks = 0 } = {}) {
+function addDay(totals, emp, { present = false, absent = false, otHours = 0, lateMarks = 0, extraDay = false } = {}) {
   const basic = present ? Number(emp.dailyWage) || 0 : 0;
   const otPay = present ? (Number(otHours) || 0) * (Number(emp.otRate) || 0) : 0;
+  const extraPay = present && extraDay ? Number(emp.dailyWage) || 0 : 0;
   const lateCharge = present ? (Number(lateMarks) || 0) * (Number(emp.otRate) || 0) : 0;
   totals.presentDays += present ? 1 : 0;
   totals.absentDays += absent ? 1 : 0;
   totals.otHours += Number(otHours) || 0;
   totals.lateMarks += Number(lateMarks) || 0;
+  totals.extraDays += present && extraDay ? 1 : 0;
   totals.basic += basic;
   totals.otPay += otPay;
+  totals.extraPay += extraPay;
   totals.lateCharge += lateCharge;
-  totals.salaryEarned += basic + otPay - lateCharge;
+  totals.salaryEarned += basic + otPay + extraPay - lateCharge;
 }
 
 function makeRow(period, periodLabel, emp, company, totals, status = "") {
@@ -71,7 +74,7 @@ export function buildAttendanceReportRows({
         const totals = emptyTotals();
         if (!holiday) {
           if (present) {
-            addDay(totals, emp, { present: true, otHours: rec.otHours || 0, lateMarks: rec.lateMarks || 0 });
+            addDay(totals, emp, { present: true, otHours: rec.otHours || 0, lateMarks: rec.lateMarks || 0, extraDay: !!rec.extraDay });
           } else if (absent) {
             addDay(totals, emp, { absent: true });
           }
@@ -98,7 +101,7 @@ export function buildAttendanceReportRows({
         if (date > today || companyHolidays.has(date)) continue;
         const rec = byDay.get(date);
         if (rec?.status === "present") {
-          addDay(totals, emp, { present: true, otHours: rec.otHours || 0, lateMarks: rec.lateMarks || 0 });
+          addDay(totals, emp, { present: true, otHours: rec.otHours || 0, lateMarks: rec.lateMarks || 0, extraDay: !!rec.extraDay });
         } else if (rec?.status === "absent") {
           addDay(totals, emp, { absent: true });
         }
@@ -128,8 +131,10 @@ export function summarizeAttendanceRows(rows) {
     acc.absentDays += row.absentDays;
     acc.otHours += row.otHours;
     acc.lateMarks += row.lateMarks;
+    acc.extraDays += row.extraDays || 0;
     acc.basic += row.basic;
     acc.otPay += row.otPay;
+    acc.extraPay += row.extraPay || 0;
     acc.lateCharge += row.lateCharge;
     acc.salaryEarned += row.salaryEarned;
     return acc;

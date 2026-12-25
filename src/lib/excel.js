@@ -50,6 +50,7 @@ export const EXCEL_COLUMN_GROUPS = [
       { key: "absentDays", label: "Absent" },
       { key: "otHours", label: "OT Hrs" },
       { key: "lateMarks", label: "Late" },
+      { key: "extraDays", label: "Extra Days" },
     ],
   },
   {
@@ -57,6 +58,7 @@ export const EXCEL_COLUMN_GROUPS = [
     columns: [
       { key: "basic", label: "Basic" },
       { key: "otPay", label: "OT Pay" },
+      { key: "extraPay", label: "Extra Pay" },
       { key: "gross", label: "Gross" },
       { key: "lateCharge", label: "Late Chg" },
       { key: "netPayable", label: "Net Pay" },
@@ -122,8 +124,10 @@ export function buildEmployeeSummaryRows({
       absentDays,
       otHours: g.otHours,
       lateMarks: g.lateMarks || 0,
+      extraDays: g.extraDays || 0,
       basic: g.basic,
       otPay: g.ot,
+      extraPay: g.extraPay || 0,
       gross: g.gross,
       lateCharge: g.lateCharge || 0,
       netPayable: g.netPayable ?? g.gross - (g.lateCharge || 0),

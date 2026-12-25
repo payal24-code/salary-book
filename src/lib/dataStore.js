@@ -32,6 +32,7 @@ const toHoliday = (r) => ({ id: r.id, companyId: r.company_id, date: r.holiday_d
 const toAttendanceDay = (r) => ({
   id: r.id, employeeId: r.employee_id, companyId: r.company_id, day: r.day,
   status: r.status, otHours: Number(r.ot_hours || 0), lateMarks: Number(r.late_marks || 0),
+  extraDay: !!r.extra_day,
   note: r.note || "", enteredBy: r.entered_by,
 });
 const toLock = (r) => ({ companyId: r.company_id, month: r.month, lockedBy: r.locked_by, lockedAt: r.locked_at });
@@ -356,10 +357,24 @@ export function useSalaryData(userId, pushToast) {
     });
   }, [employees, companies]);
 
-  const saveAttendanceDay = useCallback(async (employeeId, day, { status = "present", otHours = 0, lateMarks = 0, note = "" } = {}) => {
+  const saveAttendanceDay = useCallback(async (employeeId, day, { status = "present", otHours = 0, lateMarks = 0, extraDay = false, note = "" } = {}) => {
     const emp = employees.find((e) => e.id === employeeId);
     if (!emp || archivedGuard(employeeId)) return;
     const mark = status === "absent" ? "absent" : "present";
+    const company = companies.find((c) => c.id === emp.companyId);
+    const month = cycleKeyForDate(company, day);
+    const { start, end } = cycleDateRange(company, month);
+    // Enforce max 5 extra paid days per employee per cycle (counting this day).
+    let finalExtra = mark === "present" && !!extraDay;
+    if (finalExtra) {
+      const used = attendanceDays.filter((d) =>
+        d.employeeId === employeeId && d.day >= start && d.day <= end && d.day !== day && d.status === "present" && d.extraDay
+      ).length;
+      if (used >= 5) {
+        notifyError(new Error("This employee already has 5 extra paid days in this cycle."));
+        return;
+      }
+    }
     const { data, error } = await supabase.from("attendance_days").upsert({
       owner_id: userId,
       company_id: emp.companyId,
@@ -368,6 +383,7 @@ export function useSalaryData(userId, pushToast) {
       status: mark,
       ot_hours: mark === "present" ? Number(otHours) || 0 : 0,
       late_marks: mark === "present" ? Math.max(0, Math.floor(Number(lateMarks) || 0)) : 0,
+      extra_day: finalExtra,
       note: note || null,
       entered_by: userId,
     }, { onConflict: "employee_id,day" }).select().single();
@@ -376,7 +392,7 @@ export function useSalaryData(userId, pushToast) {
     setAttendanceDays(next);
     syncLocalMonthly(next, employeeId, day);
     pushToast("Attendance saved");
-  }, [employees, archivedGuard, userId, attendanceDays, notifyError, reloadAll, syncLocalMonthly, pushToast]);
+  }, [employees, companies, archivedGuard, userId, attendanceDays, notifyError, reloadAll, syncLocalMonthly, pushToast]);
 
   const deleteAttendanceDay = useCallback(async (id) => {
     const target = attendanceDays.find((d) => d.id === id);

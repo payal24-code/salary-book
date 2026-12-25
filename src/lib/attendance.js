@@ -168,6 +168,7 @@ export function attendanceSummary(days) {
     presentDays: present.length,
     otHours: present.reduce((s, d) => s + (Number(d.otHours) || 0), 0),
     lateMarks: present.reduce((s, d) => s + (Number(d.lateMarks) || 0), 0),
+    extraDays: present.reduce((s, d) => s + (d.extraDay ? 1 : 0), 0),
   };
 }
 

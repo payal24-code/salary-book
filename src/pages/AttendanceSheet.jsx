@@ -102,10 +102,11 @@ export default function AttendanceSheetPage({ ctx }) {
         {range && <span className="text-[11px] text-slate-400">{range.start} → {range.end}</span>}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <StatCard icon="check" label="Present Days" value={totals.presentDays} tone="sky" />
         <StatCard icon="trending" label="OT Hours" value={totals.otHours} tone="indigo" />
         <StatCard icon="alert" label="Late Marks" value={totals.lateMarks} tone="rose" />
+        <StatCard icon="plus" label="Extra Days" value={totals.extraDays || 0} tone="indigo" />
         <StatCard icon="wallet" label="Wages Earned" value={inr(totals.salaryEarned)} tone="amber" />
       </div>
 
@@ -120,8 +121,10 @@ export default function AttendanceSheetPage({ ctx }) {
                 <th className="px-4 py-3 text-left font-medium">Status</th>
                 <th className="px-4 py-3 text-right font-medium">OT</th>
                 <th className="px-4 py-3 text-right font-medium">Late</th>
+                <th className="px-4 py-3 text-right font-medium">Extra</th>
                 <th className="px-4 py-3 text-right font-medium">Basic</th>
                 <th className="px-4 py-3 text-right font-medium">OT Pay</th>
+                <th className="px-4 py-3 text-right font-medium">Extra Pay</th>
                 <th className="px-4 py-3 text-right font-medium">Late Charge</th>
                 <th className="px-4 py-3 text-right font-medium">Net Earned</th>
               </tr>
@@ -137,8 +140,10 @@ export default function AttendanceSheetPage({ ctx }) {
                   </td>
                   <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{r.otHours}</td>
                   <td className="px-4 py-2.5 text-right text-rose-600 dark:text-rose-400">{r.lateMarks}</td>
+                  <td className="px-4 py-2.5 text-right text-indigo-600 dark:text-indigo-400">{r.extraDays || 0}</td>
                   <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{inr(r.basic)}</td>
                   <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{inr(r.otPay)}</td>
+                  <td className="px-4 py-2.5 text-right text-indigo-600 dark:text-indigo-400">{inr(r.extraPay || 0)}</td>
                   <td className="px-4 py-2.5 text-right text-amber-600 dark:text-amber-400">{inr(r.lateCharge)}</td>
                   <td className="px-4 py-2.5 text-right font-semibold text-slate-800 dark:text-slate-100">{inr(r.salaryEarned)}</td>
                 </tr>

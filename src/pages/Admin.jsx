@@ -24,7 +24,7 @@ export default function AdminPage() {
 
   const grossFor = (employeeId, month) => {
     const emp = employees.find((e) => e.id === employeeId);
-    if (!emp) return { presentDays: 0, otHours: 0, lateMarks: 0, basic: 0, ot: 0, gross: 0, lateCharge: 0 };
+    if (!emp) return { presentDays: 0, otHours: 0, lateMarks: 0, extraDays: 0, basic: 0, ot: 0, gross: 0, lateCharge: 0 };
     const rec = monthlyRecords.find((r) => r.employeeId === employeeId && r.month === month);
     const company = companies.find((c) => c.id === emp.companyId);
     const { start, end } = cycleDateRange(company, month);
@@ -33,10 +33,13 @@ export default function AdminPage() {
     const presentDays = summary ? summary.presentDays : rec?.presentDays || 0;
     const otHours = summary ? summary.otHours : rec?.otHours || 0;
     const lateMarks = summary ? summary.lateMarks : 0;
+    const extraDays = summary ? summary.extraDays : 0;
     const basic = presentDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
+    const extraPay = extraDays * emp.dailyWage;
     const lateCharge = lateMarks * emp.otRate;
-    return { presentDays, otHours, lateMarks, basic, ot, gross: basic + ot, lateCharge, netPayable: basic + ot - lateCharge };
+    const gross = basic + ot + extraPay;
+    return { presentDays, otHours, lateMarks, extraDays, basic, ot, extraPay, gross, lateCharge, netPayable: gross - lateCharge };
   };
   const deductionFor = (employeeId, month) =>
     deductions.find((d) => d.employeeId === employeeId && d.month === month)?.amount
