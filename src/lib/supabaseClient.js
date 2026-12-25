@@ -5,7 +5,7 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 if (!url || !key) {
   console.warn(
-    "Supabase env vars are missing. Copy .env.example to .env and fill in your project URL and anon key."
+    "Supabase env vars are missing. Create .env with VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY."
   );
 }
 

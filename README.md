@@ -56,7 +56,7 @@ in-app company switcher). The owner web app at `/` is unchanged.
 
 ### Environment variables
 
-Copy `.env.example` to `.env` and fill in (used by both Vite builds):
+Create a `.env` file in the project root with (used by both Vite builds):
 
 - `VITE_SUPABASE_URL` — your project URL.
 - `VITE_SUPABASE_ANON_KEY` — the publishable/anon key.
@@ -501,7 +501,7 @@ PDF/Excel export in the Reports page.
 1. **Create a free Supabase project** at https://supabase.com (takes ~2 minutes).
 2. In your new project, go to **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, and run it. This creates all 5 tables with the correct security rules (each user can only ever see their own data).
 3. In your Supabase project, go to **Settings → API**. Copy the **Project URL** and the **anon public key**.
-4. In this project folder, copy `.env.example` to a new file named `.env`, and paste in those two values:
+4. In this project folder, create a new file named `.env` and paste in those two values:
    ```
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-key
