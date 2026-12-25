@@ -44,7 +44,7 @@ function OperatorGate() {
           <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">This app is for operators</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {user?.email ? `The account ${user.email} is an owner account. ` : ""}
-            Please use an operator account, or open the main Salary Calci app.
+            Please use an operator account, or open the main SalaryBook app.
           </p>
           <button
             onClick={signOut}

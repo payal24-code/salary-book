@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Salary Calci Operator</string>
-    <string name="title_activity_main">Salary Calci Operator</string>
+    <string name="app_name">SalaryBook Operator</string>
+    <string name="title_activity_main">SalaryBook Operator</string>
     <string name="package_name">com.salarycalci.operator</string>
     <string name="custom_url_scheme">com.salarycalci.operator</string>
 </resources>

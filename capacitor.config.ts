@@ -11,7 +11,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  */
 const config: CapacitorConfig = {
   appId: "com.salarycalci.operator",
-  appName: "Salary Calci Operator",
+  appName: "SalaryBook Operator",
   webDir: "dist-operator",
   android: {
     allowMixedContent: false,

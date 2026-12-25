@@ -325,7 +325,7 @@ function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin, pending
       <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-100 dark:border-slate-800">
         <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0 font-bold text-sm">₹</div>
         <div className="leading-tight">
-          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Salary Calci</p>
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">SalaryBook</p>
           <p className="text-[11px] text-slate-400">Wage management</p>
         </div>
       </div>

@@ -185,7 +185,7 @@ export default function AdminPage() {
             <p className="text-xs text-slate-400 mt-0.5">
               {maintenanceOn
                 ? "Paused for owners and operators. Only you (admin) can still get in."
-                : "Everyone can use Salary Calci normally."}
+                : "Everyone can use SalaryBook normally."}
             </p>
           </div>
           {maintenanceOn ? (

@@ -66,7 +66,7 @@ export default function Login({ operatorOnly = false }) {
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">₹</div>
             <div>
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Salary Calci {operatorOnly ? "Operator" : ""}</p>
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">SalaryBook {operatorOnly ? "Operator" : ""}</p>
               <p className="text-[11px] text-slate-400">{operatorOnly ? "Attendance & advances" : "Wage management"}</p>
             </div>
           </div>
