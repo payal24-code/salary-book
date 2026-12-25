@@ -55,6 +55,10 @@ function AppShell() {
   }, []);
 
   const data = useSalaryData(user?.id, pushToast);
+  const pendingCorrections = useMemo(
+    () => data.corrections.filter((c) => c.status === "pending").length,
+    [data.corrections],
+  );
   const months = useMemo(() => getRecentMonths(6), []);
   const currentMonth = currentMonthKey();
   const allMonthKeys = useMemo(
@@ -220,14 +224,14 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex">
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-100 dark:border-slate-800 sticky top-0 h-screen">
-        <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} />
+        <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} pendingCorrections={pendingCorrections} />
       </aside>
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setSidebarOpen(false)} />
           <aside className="absolute left-0 top-0 h-full w-64 bg-white dark:bg-slate-900 shadow-xl">
-            <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} />
+            <SidebarContent page={page} navigate={navigate} userEmail={user?.email} onSignOut={signOut} isAdmin={isAdmin} pendingCorrections={pendingCorrections} />
           </aside>
         </div>
       )}
@@ -310,7 +314,7 @@ function AppShell() {
   );
 }
 
-function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
+function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin, pendingCorrections = 0 }) {
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-100 dark:border-slate-800">
@@ -323,10 +327,15 @@ function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin }) {
       <nav className="flex-1 px-3 py-4 space-y-1">
         {NAV.map((item) => {
           const active = page === item.key || (page === "employeeDetail" && item.key === "employees");
+          const showDot = item.key === "corrections" && pendingCorrections > 0;
           return (
             <button key={item.key} onClick={() => navigate(item.key)} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? "bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300" : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-950 hover:text-slate-700 dark:hover:text-slate-200"}`}>
-              <Icon name={item.icon} size={18} />
-              {item.label}
+              <span className="relative shrink-0">
+                <Icon name={item.icon} size={18} />
+                {showDot && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />}
+              </span>
+              <span className="flex-1 text-left">{item.label}</span>
+              {showDot && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center">{pendingCorrections}</span>}
             </button>
           );
         })}
