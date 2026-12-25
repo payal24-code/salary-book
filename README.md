@@ -10,6 +10,21 @@ extra paid days, advances, deductions, payments, and Excel/PDF reports.
 Both apps use the same Supabase project, auth, tables and RLS policies. Owner and
 operator entry points share one codebase (`/` for owners, `operator.html` for operators).
 
+## Accountant login (Phase 13)
+
+An accountant signs in on the **owner web app** and sees a money-only Accounts screen:
+
+- **Read-only:** all companies owned by their owner, employees (including daily
+  wage and OT rate), attendance, gross/net payable, advance ledger and dues.
+- **Full edit on money rows:** add, edit and delete advances, payments and
+  deductions in unlocked cycles. Locked cycles are blocked by RLS and triggers.
+- **No access** to attendance edits, employee/company changes, correction
+  requests, month locks, Team, Archive, Admin or maintenance settings.
+- Owner creates accountant logins in **Team → Accountants** (fixed default
+  password `11223344`), and can suspend, archive or delete them anytime.
+- Additive setup: run `supabase/phase13-accountant-role.sql`, then deploy
+  `supabase/functions/invite-accountant` and `supabase/functions/delete-accountant`.
+
 ## Operator APK, self-hosted OTA, themes & cycle labels (Phase 8)
 
 The operator APK is a **second entry point** into the same app — same Supabase

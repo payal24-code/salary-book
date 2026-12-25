@@ -4,7 +4,7 @@ import { attendanceSummary, cycleKeyForDate } from "./attendance";
 import { AUTO_REFRESH_MS } from "./refreshConfig";
 
 /* Maps between the DB's snake_case columns and the app's camelCase objects. */
-const toCompany = (r) => ({
+export const toCompany = (r) => ({
   id: r.id,
   name: r.name,
   location: r.location || "",
@@ -14,7 +14,7 @@ const toCompany = (r) => ({
   cycleEndDay: r.cycle_end_day || 1,
   cycleEndOffset: Number(r.cycle_end_offset || 0),
 });
-const toEmployee = (r) => ({
+export const toEmployee = (r) => ({
   id: r.id,
   companyId: r.company_id,
   code: r.employee_code || "",
@@ -24,18 +24,18 @@ const toEmployee = (r) => ({
   archived: !!r.archived,
   archivedAt: r.archived_at || null,
 });
-const toRecord = (r) => ({ id: r.id, employeeId: r.employee_id, month: r.month, presentDays: Number(r.present_days), otHours: Number(r.ot_hours), deduction: Number(r.deduction_amount || 0) });
-const toDeduction = (r) => ({ id: r.id, employeeId: r.employee_id, companyId: r.company_id, month: r.month, amount: Number(r.amount || 0), note: r.note || "" });
-const toAdvance = (r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" });
-const toPayment = (r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" });
-const toHoliday = (r) => ({ id: r.id, companyId: r.company_id, date: r.holiday_date, label: r.label || "Holiday" });
-const toAttendanceDay = (r) => ({
+export const toRecord = (r) => ({ id: r.id, employeeId: r.employee_id, month: r.month, presentDays: Number(r.present_days), otHours: Number(r.ot_hours), deduction: Number(r.deduction_amount || 0) });
+export const toDeduction = (r) => ({ id: r.id, employeeId: r.employee_id, companyId: r.company_id, month: r.month, amount: Number(r.amount || 0), note: r.note || "" });
+export const toAdvance = (r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" });
+export const toPayment = (r) => ({ id: r.id, employeeId: r.employee_id, date: r.date, amount: Number(r.amount), note: r.note || "" });
+export const toHoliday = (r) => ({ id: r.id, companyId: r.company_id, date: r.holiday_date, label: r.label || "Holiday" });
+export const toAttendanceDay = (r) => ({
   id: r.id, employeeId: r.employee_id, companyId: r.company_id, day: r.day,
   status: r.status, otHours: Number(r.ot_hours || 0), lateMarks: Number(r.late_marks || 0),
   extraDay: !!r.extra_day,
   note: r.note || "", enteredBy: r.entered_by,
 });
-const toLock = (r) => ({ companyId: r.company_id, month: r.month, lockedBy: r.locked_by, lockedAt: r.locked_at });
+export const toLock = (r) => ({ companyId: r.company_id, month: r.month, lockedBy: r.locked_by, lockedAt: r.locked_at });
 const toCorrection = (r) => ({
   id: r.id, employeeId: r.employee_id, companyId: r.company_id, month: r.month, day: r.day,
   entityType: r.entity_type, entityId: r.entity_id,

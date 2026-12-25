@@ -16,23 +16,30 @@ export default function TeamPage({ ctx }) {
   const { companies } = ctx;
   const { user } = useAuth();
   const [operators, setOperators] = useState([]);
+  const [accountants, setAccountants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteAccountantOpen, setInviteAccountantOpen] = useState(false);
   const [editCompaniesFor, setEditCompaniesFor] = useState(null);
   const [tab, setTab] = useState("active");
   const [confirmArchive, setConfirmArchive] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [confirmAccountantArchive, setConfirmAccountantArchive] = useState(null);
+  const [confirmAccountantDelete, setConfirmAccountantDelete] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [toast, setToast] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [operatorsRes, assignmentsRes] = await Promise.all([
+    const [operatorsRes, assignmentsRes, accountantsRes] = await Promise.all([
       supabase.from("operators").select("*").order("created_at", { ascending: false }),
       supabase.from("operator_companies").select("operator_id, company_id").order("created_at"),
+      supabase.from("accountants").select("*").order("created_at", { ascending: false }),
     ]);
     if (operatorsRes.error) console.error(operatorsRes.error);
     if (assignmentsRes.error) console.error(assignmentsRes.error);
+    if (accountantsRes.error) console.error(accountantsRes.error);
+    setAccountants(accountantsRes.data || []);
     const assignmentsByOperator = new Map();
     for (const row of assignmentsRes.data || []) {
       if (!assignmentsByOperator.has(row.operator_id)) assignmentsByOperator.set(row.operator_id, []);
@@ -89,6 +96,45 @@ export default function TeamPage({ ctx }) {
       load();
     } catch (err) {
       showToast(err.message || "Could not delete operator.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleAccountantStatus = async (acc) => {
+    const newStatus = acc.status === "active" ? "suspended" : "active";
+    const { error } = await supabase.from("accountants").update({ status: newStatus }).eq("id", acc.id);
+    if (error) return showToast("Could not update status.");
+    showToast(newStatus === "active" ? "Accountant reactivated" : "Accountant suspended");
+    load();
+  };
+
+  const setAccountantArchived = async (acc, archived) => {
+    const patch = archived
+      ? { status: "archived", archived_at: new Date().toISOString(), archived_by: user?.id || null }
+      : { status: "active", archived_at: null, archived_by: null };
+    const { error } = await supabase.from("accountants").update(patch).eq("id", acc.id);
+    if (error) return showToast(archived ? "Could not archive accountant." : "Could not restore accountant.");
+    showToast(archived ? "Accountant archived — login blocked" : "Accountant restored");
+    load();
+  };
+
+  const deleteAccountant = async (acc) => {
+    setBusyId(acc.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Your session has expired. Log in again.");
+      const { data, error } = await supabase.functions.invoke("delete-accountant", {
+        body: { accountantId: acc.id },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (error) throw new Error(error.message || "Could not delete accountant.");
+      if (data?.error) throw new Error(data.error);
+      showToast("Accountant deleted permanently");
+      load();
+    } catch (err) {
+      showToast(err.message || "Could not delete accountant.");
     } finally {
       setBusyId(null);
     }
@@ -239,11 +285,87 @@ export default function TeamPage({ ctx }) {
         Suspend temporarily blocks sign-in. Archive hides the operator from the active team, blocks sign-in and keeps all history so you can restore them later. Delete permanently removes the operator login; attendance, advances, payments and the activity log are kept.
       </p>
 
+      {/* Accountants: money-only logins on the owner web app */}
+      <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Accountants</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Money-only logins for the owner web app — can add, edit and delete advances, payments and deductions across all your companies, with wages and attendance read-only
+            </p>
+          </div>
+          <button
+            onClick={() => setInviteAccountantOpen(true)}
+            disabled={companies.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-200 disabled:opacity-50"
+          >
+            <Icon name="plus" size={16} /> Add Accountant
+          </button>
+        </div>
+
+        {accountants.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-8 text-center">
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">No accountants added yet.</p>
+            <p className="text-xs text-slate-400">Add an accountant to let them handle advances, payments and deductions without touching attendance, employees or settings. Their password is 11223344.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {accountants.map((acc) => {
+              const archived = acc.status === "archived";
+              return (
+                <div key={acc.id} className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-4 sm:p-5 ${archived ? "opacity-90" : ""}`}>
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{acc.email}</p>
+                      <p className="text-xs text-slate-400">
+                        All owner companies · Advances, payments & deductions{archived && acc.archived_at ? ` · Archived ${fmtDate(acc.archived_at)}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {renderStatus(acc.status)}
+                      {archived ? (
+                        <>
+                          <button onClick={() => setAccountantArchived(acc, false)} disabled={busyId === acc.id} className="inline-flex items-center gap-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950 disabled:opacity-50">
+                            <Icon name="restore" size={13} /> Restore
+                          </button>
+                          <button onClick={() => setConfirmAccountantDelete(acc)} disabled={busyId === acc.id} title="Delete accountant permanently" className="inline-flex items-center gap-1 text-xs rounded-lg border border-rose-200 dark:border-rose-900 px-2.5 py-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 disabled:opacity-50">
+                            <Icon name="trash" size={13} /> Delete
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button onClick={() => toggleAccountantStatus(acc)} className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-950">
+                            {acc.status === "active" ? "Suspend" : "Reactivate"}
+                          </button>
+                          <button onClick={() => setConfirmAccountantArchive(acc)} title="Archive accountant (block login)" className="inline-flex items-center gap-1 text-xs rounded-lg border border-amber-200 dark:border-amber-900 px-2.5 py-1.5 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950">
+                            <Icon name="archive" size={13} /> Archive
+                          </button>
+                          <button onClick={() => setConfirmAccountantDelete(acc)} disabled={busyId === acc.id} title="Delete accountant permanently" className="inline-flex items-center gap-1 text-xs rounded-lg border border-rose-200 dark:border-rose-900 px-2.5 py-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 disabled:opacity-50">
+                            <Icon name="trash" size={13} /> Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {inviteOpen && (
         <InviteModal
           companies={companies}
           onClose={() => setInviteOpen(false)}
           onAdded={() => { setInviteOpen(false); showToast("Operator added — log in with password 11223344."); load(); }}
+        />
+      )}
+
+      {inviteAccountantOpen && (
+        <InviteAccountantModal
+          onClose={() => setInviteAccountantOpen(false)}
+          onAdded={() => { setInviteAccountantOpen(false); showToast("Accountant added — log in with password 11223344."); load(); }}
         />
       )}
 
@@ -265,6 +387,15 @@ export default function TeamPage({ ctx }) {
         onConfirm={() => { const op = confirmArchive; setConfirmArchive(null); setArchived(op, true); }}
       />
 
+      <ConfirmDialog
+        open={!!confirmAccountantArchive}
+        danger={false}
+        title="Archive accountant?"
+        message={`${confirmAccountantArchive?.email || "This accountant"} will be blocked from signing in and moved out of the active list. Their entered advances, payments and deductions are kept, and you can restore them later.`}
+        onCancel={() => setConfirmAccountantArchive(null)}
+        onConfirm={() => { const acc = confirmAccountantArchive; setConfirmAccountantArchive(null); setAccountantArchived(acc, true); }}
+      />
+
       <PasswordConfirmDialog
         open={!!confirmDelete}
         name={confirmDelete?.email}
@@ -283,6 +414,26 @@ export default function TeamPage({ ctx }) {
         wrongPasswordHint="Incorrect password. Try again, or archive the operator instead."
         onCancel={() => setConfirmDelete(null)}
         onConfirm={() => { const op = confirmDelete; setConfirmDelete(null); deleteOperator(op); }}
+      />
+
+      <PasswordConfirmDialog
+        open={!!confirmAccountantDelete}
+        name={confirmAccountantDelete?.email}
+        title="Delete accountant permanently?"
+        description={(
+          <>
+            You are about to permanently delete the accountant login for <span className="font-semibold text-slate-800 dark:text-slate-100">{confirmAccountantDelete?.email}</span>. They will no longer be able to sign in. Advances, payments and deductions they recorded are kept.
+          </>
+        )}
+        warning={(
+          <>
+            <span className="font-semibold">Recommended: archive instead.</span> Archived accountants are blocked from signing in but can be restored at any time — nothing is lost.
+          </>
+        )}
+        confirmLabel={busyId ? "Deleting…" : "Delete accountant"}
+        wrongPasswordHint="Incorrect password. Try again, or archive the accountant instead."
+        onCancel={() => setConfirmAccountantDelete(null)}
+        onConfirm={() => { const acc = confirmAccountantDelete; setConfirmAccountantDelete(null); deleteAccountant(acc); }}
       />
 
       {toast && (
@@ -397,6 +548,64 @@ function InviteModal({ companies, onClose, onAdded }) {
           <button onClick={onClose} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm text-slate-700 dark:text-slate-200">Cancel</button>
           <button onClick={submit} disabled={sending} className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-50">
             {sending ? "Adding…" : "Add Operator"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InviteAccountantModal({ onClose, onAdded }) {
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const submit = async () => {
+    if (!email.trim()) return setError("Email is required.");
+    setSending(true);
+    setError("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const { data, error: fnError } = await supabase.functions.invoke("invite-accountant", {
+        body: { email: email.trim() },
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+      });
+      if (fnError) throw fnError;
+      if (data?.error) throw new Error(data.error);
+      onAdded();
+    } catch (err) {
+      setError(err.message || "Could not add accountant.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div className="bg-white dark:bg-slate-900 w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl shadow-xl p-5 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">Add Accountant</h3>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><Icon name="x" size={18} /></button>
+        </div>
+
+        <label className="block mb-3">
+          <span className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Accountant email</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="accounts@example.com" className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm dark:bg-slate-950 dark:text-slate-100" />
+        </label>
+
+        <p className="text-xs text-slate-400 mb-2">
+          They'll sign in on the main SalaryBook web app with access to all your companies: read-only wages and attendance, plus full add/edit/delete on advances, payments and deductions in unlocked cycles. They cannot mark attendance or change employees, companies, locks or settings.
+        </p>
+        <p className="text-xs text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950 rounded-lg px-3 py-2 mb-4">
+          No email is sent. Give them this password: <span className="font-semibold">11223344</span>.
+        </p>
+
+        {error && <p className="text-xs text-rose-600 dark:text-rose-400 mb-4">{error}</p>}
+
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm text-slate-700 dark:text-slate-200">Cancel</button>
+          <button onClick={submit} disabled={sending} className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-50">
+            {sending ? "Adding…" : "Add Accountant"}
           </button>
         </div>
       </div>

@@ -1,14 +1,16 @@
 import Icon from "./Icon";
 
 /**
- * Shown to a suspended or archived operator login. Neither status is allowed
- * to reach the owner shell or the operator dashboard.
+ * Shown to a suspended or archived operator or accountant login. Neither
+ * status is allowed to reach the owner shell, the operator dashboard, or the
+ * accountant screen.
  */
-export default function OperatorUnavailable({ status, email, onSignOut }) {
+export default function OperatorUnavailable({ status, email, onSignOut, role = "operator" }) {
   const archived = status === "archived";
-  const title = archived ? "This operator account is archived" : "This login has been suspended";
+  const label = role === "accountant" ? "accountant" : "operator";
+  const title = archived ? `This ${label} account is archived` : "This login has been suspended";
   const message = archived
-    ? "Access to this operator account has been archived by the owner. Ask them to restore it if you need access again — your attendance and advance history is still safe."
+    ? `Access to this ${label} account has been archived by the owner. Ask them to restore it if you need access again — your history is still safe.`
     : "Contact your company owner if you believe this is a mistake.";
 
   return (

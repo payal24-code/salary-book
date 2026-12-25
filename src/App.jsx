@@ -28,6 +28,7 @@ import ArchivePage from "./pages/Archive";
 import ActivityPage from "./pages/Activity";
 import OperatorDashboard from "./pages/OperatorDashboard";
 import OperatorUnavailable from "./components/OperatorUnavailable";
+import AccountantDashboard from "./pages/AccountantDashboard";
 import MaintenanceScreen from "./components/MaintenanceScreen";
 import { useMaintenanceEnabled, setMaintenanceMode } from "./lib/maintenance";
 
@@ -368,7 +369,7 @@ function SidebarContent({ page, navigate, userEmail, onSignOut, isAdmin, pending
 }
 
 function Gate() {
-  const { session, isPasswordRecovery, isOperator, operatorInfo, operatorLoading, signOut, user, isAdmin, profileLoading } = useAuth();
+  const { session, isPasswordRecovery, isOperator, operatorInfo, operatorLoading, isAccountant, accountantInfo, accountantLoading, signOut, user, isAdmin, profileLoading } = useAuth();
   const maintenanceOn = useMaintenanceEnabled();
   if (maintenanceOn) {
     if (profileLoading) return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
@@ -383,16 +384,20 @@ function Gate() {
   if (isPasswordRecovery) return <ResetPassword />;
   if (!session) return <Login />;
   // Wait until we know for certain whether this login is a restricted
-  // operator account before deciding which shell to render — rendering
-  // the owner's full AppShell even briefly for an operator would be a
+  // operator or accountant account before deciding which shell to render —
+  // rendering the owner's full AppShell even briefly for one would be a
   // real (if momentary) data exposure, not just a UI glitch.
-  if (operatorLoading) {
+  if (operatorLoading || accountantLoading) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Loading…</div>;
   }
   if (isOperator) return <OperatorDashboard />;
   // Suspended/archived operators must never fall through to the owner shell.
   if (operatorInfo) {
     return <OperatorUnavailable status={operatorInfo.status} email={user?.email} onSignOut={signOut} />;
+  }
+  if (isAccountant) return <AccountantDashboard />;
+  if (accountantInfo) {
+    return <OperatorUnavailable status={accountantInfo.status} email={user?.email} onSignOut={signOut} role="accountant" />;
   }
   return <AppShell />;
 }

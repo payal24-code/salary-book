@@ -10,6 +10,8 @@ export function AuthProvider({ children }) {
   const [profileLoading, setProfileLoading] = useState(true);
   const [operatorInfo, setOperatorInfo] = useState(null); // null = not an operator account
   const [operatorLoading, setOperatorLoading] = useState(true);
+  const [accountantInfo, setAccountantInfo] = useState(null); // null = not an accountant account
+  const [accountantLoading, setAccountantLoading] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -69,6 +71,29 @@ export function AuthProvider({ children }) {
       });
   }, [session?.user?.id]);
 
+  // Accountants have a separate, money-only login on the owner web app.
+  // A row here means restricted access to the owner's companies; suspended or
+  // archived accountants never reach the owner shell.
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setAccountantInfo(null);
+      setAccountantLoading(false);
+      return;
+    }
+    setAccountantLoading(true);
+    supabase
+      .from("accountants")
+      .select("id, owner_id, status, email")
+      .eq("id", userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error) console.error("Could not load accountant record:", error);
+        setAccountantInfo(data || null);
+        setAccountantLoading(false);
+      });
+  }, [session?.user?.id]);
+
   // Re-enters the current account password. Supabase creates a fresh session
   // on success; we only use the result to authorize a permanent delete.
   const verifyPassword = useCallback(async (password) => {
@@ -90,6 +115,9 @@ export function AuthProvider({ children }) {
     operatorInfo,
     isOperator: !!operatorInfo && operatorInfo.status === "active",
     operatorLoading,
+    accountantInfo,
+    isAccountant: !!accountantInfo && accountantInfo.status === "active",
+    accountantLoading,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
