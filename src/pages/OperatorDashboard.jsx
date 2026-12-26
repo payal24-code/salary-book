@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
 import { currentMonthKey, inr } from "../lib/utils";
-import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, todayISO } from "../lib/attendance";
+import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, shiftMonthKey, todayISO } from "../lib/attendance";
 import Icon from "../components/Icon";
 import ThemeSelector from "../components/ThemeSelector";
 import AttendanceGrid from "../components/AttendanceGrid";
@@ -35,6 +35,8 @@ export default function OperatorDashboard() {
   const [companiesLoading, setCompaniesLoading] = useState(true);
   const [companiesError, setCompaniesError] = useState("");
   const [selectedCompanyId, setSelectedCompanyId] = useState("");
+  const [monthOverride, setMonthOverride] = useState("");
+  const [availableMonths, setAvailableMonths] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [days, setDays] = useState([]);
   const [holidays, setHolidays] = useState([]);
@@ -59,7 +61,8 @@ export default function OperatorDashboard() {
   const storageKey = `salarycalci.operator.company.${operatorInfo.id}`;
 
   const company = allCompanies.find((c) => c.id === selectedCompanyId) || null;
-  const cycleMonth = company ? cycleKeyForDate(company, todayISO()) : currentMonthKey();
+  const activeCycle = company ? cycleKeyForDate(company, todayISO()) : currentMonthKey();
+  const cycleMonth = monthOverride || activeCycle;
   const { start, end } = cycleDateRange(company, cycleMonth);
   const locked = locks.some((l) => l.month === cycleMonth);
   const today = todayISO();
@@ -107,7 +110,7 @@ export default function OperatorDashboard() {
 
   useEffect(() => { loadCompanies(); }, [loadCompanies]);
 
-  const load = useCallback(async (companyToLoad, { silent = false } = {}) => {
+  const load = useCallback(async (companyToLoad, { silent = false, month = null } = {}) => {
     if (!companyToLoad) return;
     if (silent && loadInFlight.current) return;
     loadInFlight.current = true;
@@ -119,25 +122,27 @@ export default function OperatorDashboard() {
     }
 
     try {
-      const month = cycleKeyForDate(companyToLoad, todayISO());
-      const range = cycleDateRange(companyToLoad, month);
+      const selectedMonth = month || cycleKeyForDate(companyToLoad, todayISO());
+      const activeMonth = cycleKeyForDate(companyToLoad, todayISO());
+      const range = cycleDateRange(companyToLoad, selectedMonth);
       const upper = addOneDay(range.end);
 
       // This RPC exposes only identity fields. The operator policy on the base
       // employees table is removed by the phase 3 migration, so wage/rate
       // columns cannot be fetched directly either.
-      const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows] = await Promise.all([
+      const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows, dayIndexRows] = await Promise.all([
         supabase.rpc("get_operator_employees", { p_company_id: companyId }),
         supabase.from("attendance_days").select("*").eq("company_id", companyId).gte("day", range.start).lt("day", upper),
         supabase.from("holidays").select("*").eq("company_id", companyId).gte("holiday_date", range.start).lt("holiday_date", upper),
-        supabase.from("month_locks").select("*").eq("company_id", companyId).eq("month", month),
+        supabase.from("month_locks").select("*").eq("company_id", companyId),
         supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper),
-        supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", month).order("created_at", { ascending: false }),
+        supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", selectedMonth).order("created_at", { ascending: false }),
+        supabase.from("attendance_days").select("day").eq("company_id", companyId),
       ]);
 
       if (seq !== requestSeq.current) return;
 
-      const err = [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows].find((r) => r.error);
+      const err = [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows, dayIndexRows].find((r) => r.error);
       if (err) {
         if (silent) console.warn("Auto-refresh failed:", err.error.message);
         else setError(err.error.message);
@@ -146,6 +151,11 @@ export default function OperatorDashboard() {
       const employeeIds = new Set(safeEmployees.map((e) => e.id));
 
       if (!err || !silent) {
+        const monthSet = new Set([activeMonth, selectedMonth]);
+        for (let i = 1; i <= 6; i += 1) monthSet.add(shiftMonthKey(activeMonth, -i));
+        (dayIndexRows.data || []).forEach((d) => monthSet.add(cycleKeyForDate(companyToLoad, d.day)));
+        (lockRows.data || []).forEach((l) => monthSet.add(l.month));
+        setAvailableMonths(Array.from(monthSet).filter(Boolean).sort().reverse());
         setEmployees(safeEmployees);
         setDays(dayRows.data || []);
         setHolidays((holidayRows.data || []).map((h) => ({ ...h, companyId: h.company_id, date: h.holiday_date })));
@@ -180,8 +190,8 @@ export default function OperatorDashboard() {
       setLoading(false);
       return;
     }
-    load(company);
-  }, [company, load]);
+    load(company, { month: cycleMonth });
+  }, [company, cycleMonth, load]);
 
   // Silently pull the latest company data every 30 seconds so owner edits and
   // other operators' changes appear without manual refresh or a loading flash.
@@ -192,7 +202,7 @@ export default function OperatorDashboard() {
       if (hasPendingOperations()) return;
       if (advanceForRef.current || correctionForRef.current) return;
       loadCompanies({ silent: true });
-      load(company, { silent: true });
+      load(company, { silent: true, month: cycleMonth });
     };
     const interval = setInterval(refresh, AUTO_REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
@@ -200,13 +210,15 @@ export default function OperatorDashboard() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [company, load, loadCompanies]);
+  }, [company, cycleMonth, load, loadCompanies]);
 
   const switchCompany = (id) => {
     if (id === selectedCompanyId) return;
     requestSeq.current += 1;
     selectedCompanyIdRef.current = id;
     setLoading(true);
+    setMonthOverride("");
+    setAvailableMonths([]);
     setSelectedCompanyId(id);
     try { localStorage.setItem(storageKey, id); } catch { /* storage unavailable */ }
   };
@@ -254,7 +266,7 @@ export default function OperatorDashboard() {
       if (selectedCompanyIdRef.current !== companyId) return;
       if (saveError) { setError("Could not save attendance: " + saveError.message); return; }
       showToast("Attendance saved");
-      load(activeCompany);
+      load(activeCompany, { month: cycleMonth });
     });
   };
 
@@ -275,7 +287,7 @@ export default function OperatorDashboard() {
       if (advanceError) { setError("Could not save advance: " + advanceError.message); return; }
       setAdvanceFor(null);
       showToast("Advance recorded");
-      load(activeCompany);
+      load(activeCompany, { month: cycleMonth });
     });
   };
 
@@ -283,7 +295,7 @@ export default function OperatorDashboard() {
     if (!company) return;
     const activeCompany = company;
     const companyId = activeCompany.id;
-    const month = cycleKeyForDate(activeCompany, todayISO());
+    const month = cycleMonth;
     return guarded(async () => {
       const { error: correctionError } = await supabase.from("correction_requests").insert({
         owner_id: operatorInfo.owner_id,
@@ -302,7 +314,7 @@ export default function OperatorDashboard() {
       if (correctionError) { setError("Could not send correction request: " + correctionError.message); return; }
       setCorrectionFor(null);
       showToast("Correction request sent to the owner");
-      load(activeCompany);
+      load(activeCompany, { month: cycleMonth });
     });
   };
 
@@ -366,6 +378,31 @@ export default function OperatorDashboard() {
               {allCompanies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <span className="text-[11px] text-slate-400 shrink-0">{allCompanies.length} assigned</span>
+          </div>
+        )}
+        {company && (
+          <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3">
+            <Icon name="calendar" size={16} className="text-slate-400 shrink-0" />
+            <label htmlFor="operator-month-switcher" className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
+              Month
+            </label>
+            <select
+              id="operator-month-switcher"
+              value={cycleMonth}
+              onChange={(e) => setMonthOverride(e.target.value === activeCycle ? "" : e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 dark:focus:border-indigo-600"
+            >
+              {(availableMonths.length ? availableMonths : [activeCycle]).map((m) => (
+                <option key={m} value={m}>
+                  {cycleDisplayMonth(company, m)}{locks.some((l) => l.month === m) ? " (locked)" : ""}
+                </option>
+              ))}
+            </select>
+            {monthOverride && (
+              <button onClick={() => setMonthOverride("")} className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 shrink-0">
+                Current
+              </button>
+            )}
           </div>
         )}
         {showNoCompany && (
