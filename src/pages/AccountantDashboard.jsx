@@ -68,22 +68,23 @@ export default function AccountantDashboard() {
   const grossFor = useCallback((employeeId, key) => {
     const rec = data.monthlyRecords.find((r) => r.employeeId === employeeId && r.month === key);
     const emp = activeEmployees.find((e) => e.id === employeeId);
-    if (!emp) return { gross: 0, lateCharge: 0, netPayable: 0, presentDays: 0, otHours: 0, extraDays: 0, lateMarks: 0 };
+    if (!emp) return { gross: 0, lateCharge: 0, netPayable: 0, presentDays: 0, regularDays: 0, otHours: 0, extraDays: 0, lateMarks: 0 };
     const company = data.companies.find((c) => c.id === emp.companyId);
     const { start, end } = cycleDateRange(company, key);
     const daily = data.attendanceDays.filter((d) => d.employeeId === employeeId && d.day >= start && d.day <= end);
-    const presentDays = daily.length ? daily.filter((d) => d.status === "present").length : (rec?.presentDays || 0);
+    const regularDays = daily.length ? daily.filter((d) => d.status === "present").length : (rec?.presentDays || 0);
     const otHours = daily.length
       ? daily.filter((d) => d.status === "present").reduce((s, d) => s + (d.otHours || 0), 0)
       : (rec?.otHours || 0);
     const lateMarks = daily.filter((d) => d.status === "present").reduce((s, d) => s + (d.lateMarks || 0), 0);
     const extraDays = daily.filter((d) => d.status === "present" && d.extraDay).length;
-    const basic = presentDays * emp.dailyWage;
+    const presentDays = regularDays + extraDays;
+    const basic = regularDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
     const extraPay = extraDays * emp.dailyWage;
     const gross = basic + ot + extraPay;
     const lateCharge = lateMarks * emp.otRate;
-    return { presentDays, otHours, lateMarks, extraDays, basic, ot, extraPay, gross, lateCharge, netPayable: gross - lateCharge };
+    return { presentDays, regularDays, otHours, lateMarks, extraDays, basic, ot, extraPay, gross, lateCharge, netPayable: gross - lateCharge };
   }, [data.attendanceDays, data.monthlyRecords, activeEmployees, data.companies]);
 
   const advanceLedger = useMemo(

@@ -164,11 +164,15 @@ export function isHoliday(holidays, companyId, date) {
 
 export function attendanceSummary(days) {
   const present = days.filter((d) => d.status === "present");
+  const extraDays = present.reduce((s, d) => s + (d.extraDay ? 1 : 0), 0);
   return {
-    presentDays: present.length,
+    // Extra paid days count toward Present (matching the owner's register),
+    // while Basic pay uses only regular calendar-day present rows so nothing is paid twice.
+    presentDays: present.length + extraDays,
+    regularDays: present.length,
     otHours: present.reduce((s, d) => s + (Number(d.otHours) || 0), 0),
     lateMarks: present.reduce((s, d) => s + (Number(d.lateMarks) || 0), 0),
-    extraDays: present.reduce((s, d) => s + (d.extraDay ? 1 : 0), 0),
+    extraDays,
   };
 }
 

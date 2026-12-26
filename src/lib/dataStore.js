@@ -361,6 +361,8 @@ export function useSalaryData(userId, pushToast) {
         return {
           id: prior?.id || `temp_${Date.now()}_${month}`,
           employeeId, month, deduction: prior?.deduction || 0, ...summary,
+          // monthly_records.present_days mirrors regular calendar-day P rows.
+          presentDays: summary.regularDays,
         };
       });
       return [...kept, ...rebuilt];

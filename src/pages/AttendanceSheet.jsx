@@ -149,7 +149,7 @@ export default function AttendanceSheetPage({ ctx }) {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-400">No attendance rows for this selection.</td></tr>
+                <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-400">No attendance rows for this selection.</td></tr>
               )}
             </tbody>
             {rows.length > 0 && (
@@ -158,8 +158,10 @@ export default function AttendanceSheetPage({ ctx }) {
                   <td className="px-4 py-3" colSpan={4}>Total</td>
                   <td className="px-4 py-3 text-right">{totals.otHours}</td>
                   <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400">{totals.lateMarks}</td>
+                  <td className="px-4 py-3 text-right text-indigo-600 dark:text-indigo-400">{totals.extraDays || 0}</td>
                   <td className="px-4 py-3 text-right">{inr(totals.basic)}</td>
                   <td className="px-4 py-3 text-right">{inr(totals.otPay)}</td>
+                  <td className="px-4 py-3 text-right text-indigo-600 dark:text-indigo-400">{inr(totals.extraPay || 0)}</td>
                   <td className="px-4 py-3 text-right text-amber-600 dark:text-amber-400">{inr(totals.lateCharge)}</td>
                   <td className="px-4 py-3 text-right">{inr(totals.salaryEarned)}</td>
                 </tr>
@@ -168,7 +170,7 @@ export default function AttendanceSheetPage({ ctx }) {
           </table>
         </div>
         <p className="text-[11px] text-slate-400 px-4 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">
-          One late mark is charged as one hour at the worker's existing OT rate. Company holidays are excluded from earnings and the 7-day flag.
+          Present Days include extra paid days. One late mark is charged as one hour at the worker's existing OT rate. Company holidays are excluded from earnings and the 7-day flag.
         </p>
       </div>
 

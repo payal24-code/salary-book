@@ -56,7 +56,9 @@ export default function ReportsPage({ ctx }) {
     if (!slipEmp || !slipData) return;
     downloadSalarySlip({
       company: slipCo, employee: slipEmp, monthLabel: slipMonthLabel,
-      presentDays: slipData.presentDays, otHours: slipData.otHours, lateMarks: slipData.lateMarks,
+      presentDays: slipData.presentDays, regularDays: slipData.regularDays,
+      extraDays: slipData.extraDays, extraPay: slipData.extraPay,
+      otHours: slipData.otHours, lateMarks: slipData.lateMarks,
       basic: slipData.basic, ot: slipData.ot, gross: slipData.gross, lateCharge: slipData.lateCharge,
       advances: slipAdv, advanceBalance: slipAdvanceBalance, payments: slipPay, deduction: slipDeduction,
       outstanding: slipData.gross - (slipData.lateCharge || 0) - slipDeduction - slipAdv - slipPay,

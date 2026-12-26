@@ -76,7 +76,7 @@ export default function AttendanceGrid({
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400" /> Holiday {holidayCount}</span>
           <span>OT {summary.otHours} hr</span>
           <span className="text-rose-600 dark:text-rose-400">Late {summary.lateMarks}</span>
-          <span className="text-indigo-600 dark:text-indigo-400">Extra {summary.extraDays || 0}/5</span>
+          <span className="text-indigo-600 dark:text-indigo-400" title="Extra paid days are included in Present">Extra {summary.extraDays || 0}/5</span>
         </div>
         {locked && <span className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
       </div>
@@ -144,7 +144,7 @@ export default function AttendanceGrid({
           );
         })}
       </div>
-      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours, late marks and extra paid day. Extra day adds one day's wage (max 5 per cycle). Holidays are skipped by the 7-day flag.</p>
+      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours, late marks and extra paid day. Extra days are included in Present and each adds one day's wage (max 5 per cycle). Holidays are skipped by the 7-day flag.</p>
 
       <Modal open={!!pickerDay} onClose={() => setPickerDay(null)} title={pickerDay ? `Mark attendance — ${fmtDate(pickerDay)}` : "Mark attendance"}>
         <p className="text-xs text-slate-400 mb-4">Choose the status, OT hours, late marks and whether this was an extra paid day.</p>

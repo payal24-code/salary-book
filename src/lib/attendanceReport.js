@@ -1,4 +1,4 @@
-import { cycleDateStrings, formatDateShort, todayISO } from "./attendance";
+import { cycleDateStrings, formatDateShort, todayISO } from "./attendance.js";
 
 function emptyTotals() {
   return { presentDays: 0, absentDays: 0, otHours: 0, lateMarks: 0, extraDays: 0, basic: 0, otPay: 0, extraPay: 0, lateCharge: 0, salaryEarned: 0 };
@@ -9,7 +9,8 @@ function addDay(totals, emp, { present = false, absent = false, otHours = 0, lat
   const otPay = present ? (Number(otHours) || 0) * (Number(emp.otRate) || 0) : 0;
   const extraPay = present && extraDay ? Number(emp.dailyWage) || 0 : 0;
   const lateCharge = present ? (Number(lateMarks) || 0) * (Number(emp.otRate) || 0) : 0;
-  totals.presentDays += present ? 1 : 0;
+  // Extra paid days are included in Present; Basic and Extra Pay stay separate.
+  totals.presentDays += present ? 1 + (extraDay ? 1 : 0) : 0;
   totals.absentDays += absent ? 1 : 0;
   totals.otHours += Number(otHours) || 0;
   totals.lateMarks += Number(lateMarks) || 0;

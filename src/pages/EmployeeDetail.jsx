@@ -51,7 +51,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const range = cycleForCompany(employee.companyId, month);
   const monthLabel = cycleDisplayLabel(company, month);
   const inRangeDate = (date) => (date < range.start ? range.start : date > range.end ? range.end : date);
-  const { presentDays, otHours, lateMarks, extraDays, extraPay, basic, ot, gross, lateCharge, netPayable } = grossFor(employee.id, month);
+  const { presentDays, regularDays, otHours, lateMarks, extraDays, extraPay, basic, ot, gross, lateCharge, netPayable } = grossFor(employee.id, month);
   const monthAdvances = advancesForMonth(employee.id, month);
   const monthPayments = paymentsForMonth(employee.id, month);
   const advTotal = monthAdvances.reduce((s, a) => s + a.amount, 0);
@@ -150,7 +150,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">Salary Breakdown — {monthLabel}</h3>
               <div className="space-y-2.5 text-sm">
-                <Row label={`Basic Salary (${presentDays} days × ${inr(employee.dailyWage)})`} value={inr(basic)} />
+                <Row label={`Basic Salary (${regularDays ?? presentDays} days × ${inr(employee.dailyWage)})`} value={inr(basic)} />
                 <Row label={`Overtime (${otHours} hrs × ${inr(employee.otRate)})`} value={inr(ot)} />
                 <Row label={`Extra Paid Days (${extraDays || 0} × ${inr(employee.dailyWage)})`} value={inr(extraPay || 0)} tone={extraDays ? "indigo" : undefined} />
                 <div className="border-t border-slate-100 dark:border-slate-800 pt-2.5"><Row label="Gross Salary" value={inr(gross)} bold /></div>

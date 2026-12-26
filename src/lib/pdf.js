@@ -3,7 +3,7 @@ import autoTable from "jspdf-autotable";
 import { inr } from "./utils";
 
 /** Generates a real, downloadable salary-slip PDF for one employee/month. */
-export function downloadSalarySlip({ company, employee, monthLabel, presentDays, otHours, lateMarks = 0, basic, ot, gross, lateCharge = 0, deduction = 0, advances, advanceBalance = 0, payments, outstanding }) {
+export function downloadSalarySlip({ company, employee, monthLabel, presentDays, regularDays, extraDays = 0, extraPay = 0, otHours, lateMarks = 0, basic, ot, gross, lateCharge = 0, deduction = 0, advances, advanceBalance = 0, payments, outstanding }) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -19,7 +19,7 @@ export function downloadSalarySlip({ company, employee, monthLabel, presentDays,
   doc.setFontSize(10);
   doc.text(`Employee: ${employee.name}${employee.code ? ` (${employee.code})` : ""}`, 40, 120);
   doc.text(`Month: ${monthLabel}`, 40, 136);
-  doc.text(`Present Days: ${presentDays}`, 40, 152);
+  doc.text(`Present Days: ${presentDays}${extraDays ? ` (${regularDays} regular + ${extraDays} extra)` : ""}`, 40, 152);
   doc.text(`OT Hours: ${otHours}`, 40, 168);
   doc.text(`Late Marks: ${lateMarks}`, 40, 184);
 
@@ -27,8 +27,9 @@ export function downloadSalarySlip({ company, employee, monthLabel, presentDays,
     startY: 202,
     head: [["Description", "Amount"]],
     body: [
-      ["Basic Salary", inr(basic)],
+      [regularDays !== undefined ? `Basic Salary (${regularDays} days)` : "Basic Salary", inr(basic)],
       ["Overtime Salary", inr(ot)],
+      ...(extraDays ? [[`Extra Paid Days (${extraDays} × daily wage)`, inr(extraPay)]] : []),
       ["Gross Salary", inr(gross)],
       [`Late Mark Charges (${lateMarks} × OT rate)`, "- " + inr(lateCharge)],
       ["Salary After Late Marks", inr(gross - lateCharge)],
