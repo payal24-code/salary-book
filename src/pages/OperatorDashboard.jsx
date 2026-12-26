@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
+import { fetchAllRows } from "../lib/fetchAll";
 import { useAuth } from "../lib/AuthContext";
 import { currentMonthKey, inr } from "../lib/utils";
 import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, shiftMonthKey, todayISO, MAX_EXTRA_DAYS_PER_CYCLE } from "../lib/attendance";
@@ -131,13 +132,13 @@ export default function OperatorDashboard() {
       // employees table is removed by the phase 3 migration, so wage/rate
       // columns cannot be fetched directly either.
       const [empRows, dayRows, holidayRows, lockRows, advanceRows, requestRows, dayIndexRows] = await Promise.all([
-        supabase.rpc("get_operator_employees", { p_company_id: companyId }),
-        supabase.from("attendance_days").select("*").eq("company_id", companyId).gte("day", range.start).lt("day", upper),
-        supabase.from("holidays").select("*").eq("company_id", companyId).gte("holiday_date", range.start).lt("holiday_date", upper),
-        supabase.from("month_locks").select("*").eq("company_id", companyId),
-        supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper),
-        supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", selectedMonth).order("created_at", { ascending: false }),
-        supabase.from("attendance_days").select("day").eq("company_id", companyId),
+        fetchAllRows(() => supabase.rpc("get_operator_employees", { p_company_id: companyId })),
+        fetchAllRows(() => supabase.from("attendance_days").select("*").eq("company_id", companyId).gte("day", range.start).lt("day", upper)),
+        fetchAllRows(() => supabase.from("holidays").select("*").eq("company_id", companyId).gte("holiday_date", range.start).lt("holiday_date", upper)),
+        fetchAllRows(() => supabase.from("month_locks").select("*").eq("company_id", companyId)),
+        fetchAllRows(() => supabase.from("advances").select("*").eq("user_id", operatorInfo.owner_id).gte("date", range.start).lt("date", upper)),
+        fetchAllRows(() => supabase.from("correction_requests").select("*").eq("company_id", companyId).eq("month", selectedMonth).order("created_at", { ascending: false })),
+        fetchAllRows(() => supabase.from("attendance_days").select("day").eq("company_id", companyId)),
       ]);
 
       if (seq !== requestSeq.current) return;

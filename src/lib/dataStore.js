@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
+import { fetchAllRows } from "./fetchAll";
 import { attendanceSummary, cycleDateRange, cycleKeyForDate, MAX_EXTRA_DAYS_PER_CYCLE } from "./attendance";
 import { AUTO_REFRESH_MS } from "./refreshConfig";
 import { beginOperation, endOperation, hasPendingOperations } from "./operationGuard";
@@ -110,16 +111,16 @@ export function useSalaryData(userId, pushToast) {
       if (!silent) setLoading(true);
       const [pr, c, e, m, ded, a, p, h, d, l, r, act] = await Promise.all([
         supabase.from("profiles").select("owner_code").eq("id", userId).maybeSingle(),
-        supabase.from("companies").select("*").order("created_at"),
-        supabase.from("employees").select("*").order("created_at"),
-        supabase.from("monthly_records").select("*"),
-        supabase.from("deductions").select("*"),
-        supabase.from("advances").select("*"),
-        supabase.from("payments").select("*"),
-        supabase.from("holidays").select("*").order("holiday_date"),
-        supabase.from("attendance_days").select("*").order("day"),
-        supabase.from("month_locks").select("*"),
-        supabase.from("correction_requests").select("*").order("created_at", { ascending: false }),
+        fetchAllRows(() => supabase.from("companies").select("*").order("created_at")),
+        fetchAllRows(() => supabase.from("employees").select("*").order("created_at")),
+        fetchAllRows(() => supabase.from("monthly_records").select("*")),
+        fetchAllRows(() => supabase.from("deductions").select("*")),
+        fetchAllRows(() => supabase.from("advances").select("*")),
+        fetchAllRows(() => supabase.from("payments").select("*")),
+        fetchAllRows(() => supabase.from("holidays").select("*").order("holiday_date")),
+        fetchAllRows(() => supabase.from("attendance_days").select("*").order("day")),
+        fetchAllRows(() => supabase.from("month_locks").select("*")),
+        fetchAllRows(() => supabase.from("correction_requests").select("*").order("created_at", { ascending: false })),
         supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(300),
       ]);
       [pr, c, e, m, a, p, h, d, l, r, act].forEach((res) => { if (res.error) notifyError(res.error); });

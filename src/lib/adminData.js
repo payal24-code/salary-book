@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
+import { fetchAllRows } from "./fetchAll";
 
 /**
  * Loads data across ALL users. This only returns more than one user's rows
@@ -25,14 +26,14 @@ export function useAdminOverview(enabled) {
     setLoading(true);
     setError(null);
     const [p, c, e, m, d, ded, a, pay] = await Promise.all([
-      supabase.from("profiles").select("id, email, is_admin, created_at"),
-      supabase.from("companies").select("*").order("created_at"),
-      supabase.from("employees").select("*").order("created_at"),
-      supabase.from("monthly_records").select("*"),
-      supabase.from("attendance_days").select("*").order("day"),
-      supabase.from("deductions").select("*"),
-      supabase.from("advances").select("*"),
-      supabase.from("payments").select("*"),
+      fetchAllRows(() => supabase.from("profiles").select("id, email, is_admin, created_at")),
+      fetchAllRows(() => supabase.from("companies").select("*").order("created_at")),
+      fetchAllRows(() => supabase.from("employees").select("*").order("created_at")),
+      fetchAllRows(() => supabase.from("monthly_records").select("*")),
+      fetchAllRows(() => supabase.from("attendance_days").select("*").order("day")),
+      fetchAllRows(() => supabase.from("deductions").select("*")),
+      fetchAllRows(() => supabase.from("advances").select("*")),
+      fetchAllRows(() => supabase.from("payments").select("*")),
     ]);
     const firstError = p.error || c.error || e.error || m.error || d.error || ded.error || a.error || pay.error;
     if (firstError) {

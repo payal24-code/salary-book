@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
+import { fetchAllRows } from "./fetchAll";
 import { AUTO_REFRESH_MS } from "./refreshConfig";
 import { beginOperation, endOperation, hasPendingOperations } from "./operationGuard";
 import {
@@ -38,15 +39,15 @@ export function useAccountantData(ownerId, pushToast) {
     try {
       if (!silent) setLoading(true);
       const [c, e, m, d, ded, a, p, h, l] = await Promise.all([
-        supabase.from("companies").select("*").order("created_at"),
-        supabase.from("employees").select("*").order("created_at"),
-        supabase.from("monthly_records").select("*"),
-        supabase.from("attendance_days").select("*").order("day"),
-        supabase.from("deductions").select("*"),
-        supabase.from("advances").select("*").order("date", { ascending: false }),
-        supabase.from("payments").select("*").order("date", { ascending: false }),
-        supabase.from("holidays").select("*").order("holiday_date"),
-        supabase.from("month_locks").select("*"),
+        fetchAllRows(() => supabase.from("companies").select("*").order("created_at")),
+        fetchAllRows(() => supabase.from("employees").select("*").order("created_at")),
+        fetchAllRows(() => supabase.from("monthly_records").select("*")),
+        fetchAllRows(() => supabase.from("attendance_days").select("*").order("day")),
+        fetchAllRows(() => supabase.from("deductions").select("*")),
+        fetchAllRows(() => supabase.from("advances").select("*").order("date", { ascending: false })),
+        fetchAllRows(() => supabase.from("payments").select("*").order("date", { ascending: false })),
+        fetchAllRows(() => supabase.from("holidays").select("*").order("holiday_date")),
+        fetchAllRows(() => supabase.from("month_locks").select("*")),
       ]);
       const errors = [c, e, m, d, ded, a, p, h, l].filter((r) => r.error);
       if (errors.length) {
