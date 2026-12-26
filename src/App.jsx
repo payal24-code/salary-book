@@ -131,7 +131,7 @@ function AppShell() {
     const presentDays = regularDays + extraDays;
     const basic = regularDays * emp.dailyWage;
     const ot = otHours * emp.otRate;
-    // Extra paid day: each marked day pays one additional daily wage (max 5 per cycle, enforced on save).
+    // Extra paid day: each marked day pays one additional daily wage (max 4 per cycle, enforced on save).
     const extraPay = extraDays * emp.dailyWage;
     const gross = basic + ot + extraPay;
     // One late mark is charged as one hour at the employee's existing OT rate.

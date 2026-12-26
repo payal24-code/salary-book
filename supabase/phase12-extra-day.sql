@@ -1,6 +1,6 @@
 -- Phase 12: extra paid day marker on attendance.
 -- An "extra day" means the worker earned one extra day's wage for that day.
--- Max 5 extra days per employee per cycle is enforced in app logic; the column
+-- Max 4 extra days per employee per cycle is enforced in app logic; the column
 -- stores a simple boolean flag per attendance row.
 -- Run in Supabase Dashboard -> SQL Editor. Additive/idempotent.
 

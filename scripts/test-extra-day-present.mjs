@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { attendanceSummary } from "../src/lib/attendance.js";
+import { attendanceSummary, MAX_EXTRA_DAYS_PER_CYCLE } from "../src/lib/attendance.js";
+
+assert.equal(MAX_EXTRA_DAYS_PER_CYCLE, 4, "extra paid days are capped at 4 per employee per cycle");
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../src/lib/attendanceReport.js";
 
 const companies = [{

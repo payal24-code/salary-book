@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../lib/AuthContext";
 import { currentMonthKey, inr } from "../lib/utils";
-import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, shiftMonthKey, todayISO } from "../lib/attendance";
+import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, shiftMonthKey, todayISO, MAX_EXTRA_DAYS_PER_CYCLE } from "../lib/attendance";
 import Icon from "../components/Icon";
 import ThemeSelector from "../components/ThemeSelector";
 import AttendanceGrid from "../components/AttendanceGrid";
@@ -249,7 +249,7 @@ export default function OperatorDashboard() {
         const used = days.filter((d) =>
           d.employee_id === employeeId && d.day >= start && d.day <= end && d.day !== day && d.status === "present" && !!d.extra_day
         ).length;
-        if (used >= 5) { setError("This employee already has 5 extra paid days in this cycle."); return; }
+        if (used >= MAX_EXTRA_DAYS_PER_CYCLE) { setError(`This employee already has ${MAX_EXTRA_DAYS_PER_CYCLE} extra paid days in this cycle.`); return; }
       }
       const { error: saveError } = await supabase.from("attendance_days").upsert({
         owner_id: operatorInfo.owner_id,

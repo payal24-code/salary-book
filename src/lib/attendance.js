@@ -2,6 +2,9 @@
 // All dates are ISO `YYYY-MM-DD` strings; cycle keys are `YYYY-MM` strings
 // representing the calendar month in which a company's cycle starts.
 
+/** Maximum extra paid days allowed per employee per cycle. */
+export const MAX_EXTRA_DAYS_PER_CYCLE = 4;
+
 export function isoDate(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");

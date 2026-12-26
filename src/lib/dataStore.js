@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
-import { attendanceSummary, cycleDateRange, cycleKeyForDate } from "./attendance";
+import { attendanceSummary, cycleDateRange, cycleKeyForDate, MAX_EXTRA_DAYS_PER_CYCLE } from "./attendance";
 import { AUTO_REFRESH_MS } from "./refreshConfig";
 import { beginOperation, endOperation, hasPendingOperations } from "./operationGuard";
 
@@ -376,14 +376,14 @@ export function useSalaryData(userId, pushToast) {
     const company = companies.find((c) => c.id === emp.companyId);
     const month = cycleKeyForDate(company, day);
     const { start, end } = cycleDateRange(company, month);
-    // Enforce max 5 extra paid days per employee per cycle (counting this day).
+    // Enforce the per-cycle extra paid day cap (counting this day).
     let finalExtra = mark === "present" && !!extraDay;
     if (finalExtra) {
       const used = attendanceDays.filter((d) =>
         d.employeeId === employeeId && d.day >= start && d.day <= end && d.day !== day && d.status === "present" && d.extraDay
       ).length;
-      if (used >= 5) {
-        notifyError(new Error("This employee already has 5 extra paid days in this cycle."));
+      if (used >= MAX_EXTRA_DAYS_PER_CYCLE) {
+        notifyError(new Error(`This employee already has ${MAX_EXTRA_DAYS_PER_CYCLE} extra paid days in this cycle.`));
         return;
       }
     }
