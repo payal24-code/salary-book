@@ -51,7 +51,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const range = cycleForCompany(employee.companyId, month);
   const monthLabel = cycleDisplayLabel(company, month);
   const inRangeDate = (date) => (date < range.start ? range.start : date > range.end ? range.end : date);
-  const { presentDays, otHours, lateMarks, basic, ot, gross, lateCharge, netPayable } = grossFor(employee.id, month);
+  const { presentDays, otHours, lateMarks, extraDays, extraPay, basic, ot, gross, lateCharge, netPayable } = grossFor(employee.id, month);
   const monthAdvances = advancesForMonth(employee.id, month);
   const monthPayments = paymentsForMonth(employee.id, month);
   const advTotal = monthAdvances.reduce((s, a) => s + a.amount, 0);

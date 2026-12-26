@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
-import { attendanceSummary, cycleKeyForDate } from "./attendance";
+import { attendanceSummary, cycleDateRange, cycleKeyForDate } from "./attendance";
 import { AUTO_REFRESH_MS } from "./refreshConfig";
+import { beginOperation, endOperation, hasPendingOperations } from "./operationGuard";
 
 /* Maps between the DB's snake_case columns and the app's camelCase objects. */
 export const toCompany = (r) => ({
@@ -90,6 +91,12 @@ export function useSalaryData(userId, pushToast) {
   const pendingReload = useRef(false);
   const reloadAllRef = useRef(null);
 
+  // Keeps the 30-second poll from replacing data mid-save or while a form is open.
+  const runWrite = useCallback(async (fn) => {
+    beginOperation();
+    try { return await fn(); } finally { endOperation(); }
+  }, []);
+
   const reloadAll = useCallback(async ({ silent = false } = {}) => {
     if (!userId) return;
     if (reloadInFlight.current) {
@@ -154,7 +161,10 @@ export function useSalaryData(userId, pushToast) {
   useEffect(() => {
     if (!userId) return;
     const refresh = () => {
-      if (document.visibilityState === "visible") reloadAll({ silent: true });
+      if (document.visibilityState !== "visible") return;
+      if (hasPendingOperations()) return;
+      if (document.querySelector('[data-modal="open"]')) return;
+      reloadAll({ silent: true });
     };
     const interval = setInterval(refresh, AUTO_REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
@@ -287,50 +297,50 @@ export function useSalaryData(userId, pushToast) {
       present_days: data.presentDays, ot_hours: data.otHours,
     };
     if (data.deduction !== undefined) payload.deduction_amount = data.deduction;
-    const { error } = await supabase.from("monthly_records").upsert(payload, { onConflict: "employee_id,month" });
+    const { error } = await runWrite(() => supabase.from("monthly_records").upsert(payload, { onConflict: "employee_id,month" }));
     if (error) { notifyError(error); reloadAll(); return; }
     pushToast("Monthly record saved");
-  }, [userId, archivedGuard, notifyError, pushToast, reloadAll]);
+  }, [userId, archivedGuard, notifyError, pushToast, reloadAll, runWrite]);
 
   /* ---------------- Advances ---------------- */
   const addAdvance = useCallback(async (employeeId, data) => {
     if (archivedGuard(employeeId)) return;
-    const { data: row, error } = await supabase.from("advances").insert({
+    const { data: row, error } = await runWrite(() => supabase.from("advances").insert({
       user_id: userId, employee_id: employeeId, date: data.date, amount: data.amount, note: data.note,
-    }).select().single();
+    }).select().single());
     if (error) return notifyError(error);
     setAdvances((a) => [...a, toAdvance(row)]);
     pushToast("Advance recorded");
-  }, [userId, archivedGuard, notifyError, pushToast]);
+  }, [userId, archivedGuard, notifyError, pushToast, runWrite]);
 
   const deleteAdvance = useCallback(async (id) => {
     const target = advances.find((x) => x.id === id);
     if (!target || archivedGuard(target.employeeId)) return;
     setAdvances((a) => a.filter((x) => x.id !== id));
-    const { error } = await supabase.from("advances").delete().eq("id", id);
+    const { error } = await runWrite(() => supabase.from("advances").delete().eq("id", id));
     if (error) { notifyError(error); reloadAll(); return; }
     pushToast("Advance removed", "danger");
-  }, [advances, archivedGuard, notifyError, pushToast, reloadAll]);
+  }, [advances, archivedGuard, notifyError, pushToast, reloadAll, runWrite]);
 
   /* ---------------- Payments ---------------- */
   const addPayment = useCallback(async (employeeId, data) => {
     if (archivedGuard(employeeId)) return;
-    const { data: row, error } = await supabase.from("payments").insert({
+    const { data: row, error } = await runWrite(() => supabase.from("payments").insert({
       user_id: userId, employee_id: employeeId, date: data.date, amount: data.amount, note: data.note,
-    }).select().single();
+    }).select().single());
     if (error) return notifyError(error);
     setPayments((p) => [...p, toPayment(row)]);
     pushToast("Payment recorded");
-  }, [userId, archivedGuard, notifyError, pushToast]);
+  }, [userId, archivedGuard, notifyError, pushToast, runWrite]);
 
   const deletePayment = useCallback(async (id) => {
     const target = payments.find((x) => x.id === id);
     if (!target || archivedGuard(target.employeeId)) return;
     setPayments((p) => p.filter((x) => x.id !== id));
-    const { error } = await supabase.from("payments").delete().eq("id", id);
+    const { error } = await runWrite(() => supabase.from("payments").delete().eq("id", id));
     if (error) { notifyError(error); reloadAll(); return; }
     pushToast("Payment removed", "danger");
-  }, [payments, archivedGuard, notifyError, pushToast, reloadAll]);
+  }, [payments, archivedGuard, notifyError, pushToast, reloadAll, runWrite]);
 
   /* ---------------- Phase 2: daily attendance ---------------- */
   const syncLocalMonthly = useCallback((nextDays, employeeId, deletedDay = null) => {
@@ -375,7 +385,7 @@ export function useSalaryData(userId, pushToast) {
         return;
       }
     }
-    const { data, error } = await supabase.from("attendance_days").upsert({
+    const { data, error } = await runWrite(() => supabase.from("attendance_days").upsert({
       owner_id: userId,
       company_id: emp.companyId,
       employee_id: employeeId,
@@ -386,24 +396,24 @@ export function useSalaryData(userId, pushToast) {
       extra_day: finalExtra,
       note: note || null,
       entered_by: userId,
-    }, { onConflict: "employee_id,day" }).select().single();
+    }, { onConflict: "employee_id,day" }).select().single());
     if (error) { notifyError(error); reloadAll(); return; }
     const next = [...attendanceDays.filter((d) => !(d.employeeId === employeeId && d.day === day)), toAttendanceDay(data)];
     setAttendanceDays(next);
     syncLocalMonthly(next, employeeId, day);
     pushToast("Attendance saved");
-  }, [employees, companies, archivedGuard, userId, attendanceDays, notifyError, reloadAll, syncLocalMonthly, pushToast]);
+  }, [employees, companies, archivedGuard, userId, attendanceDays, notifyError, reloadAll, syncLocalMonthly, pushToast, runWrite]);
 
   const deleteAttendanceDay = useCallback(async (id) => {
     const target = attendanceDays.find((d) => d.id === id);
     if (!target || archivedGuard(target.employeeId)) return;
-    const { error } = await supabase.from("attendance_days").delete().eq("id", id);
+    const { error } = await runWrite(() => supabase.from("attendance_days").delete().eq("id", id));
     if (error) { notifyError(error); reloadAll(); return; }
     const next = attendanceDays.filter((d) => d.id !== id);
     setAttendanceDays(next);
     syncLocalMonthly(next, target.employeeId, target.day);
     pushToast("Attendance entry removed", "danger");
-  }, [attendanceDays, archivedGuard, notifyError, reloadAll, syncLocalMonthly, pushToast]);
+  }, [attendanceDays, archivedGuard, notifyError, reloadAll, syncLocalMonthly, pushToast, runWrite]);
 
   /* ---------------- Phase 2: holidays ---------------- */
   const addHoliday = useCallback(async ({ companyId, date, label }) => {
@@ -429,10 +439,10 @@ export function useSalaryData(userId, pushToast) {
     if (!emp || archivedGuard(employeeId)) return;
     // Deductions live in their own table; the DB trigger mirrors the total
     // back to monthly_records.deduction_amount for older reports/queries.
-    const { data, error } = await supabase.from("deductions").upsert({
+    const { data, error } = await runWrite(() => supabase.from("deductions").upsert({
       owner_id: userId, company_id: emp.companyId, employee_id: employeeId, month,
       amount: value, created_by: userId,
-    }, { onConflict: "employee_id,month" }).select().single();
+    }, { onConflict: "employee_id,month" }).select().single());
     if (error) { notifyError(error); reloadAll(); return; }
     const row = toDeduction(data);
     setDeductions((rows) => rows.some((r) => r.employeeId === employeeId && r.month === month)
@@ -442,7 +452,7 @@ export function useSalaryData(userId, pushToast) {
       ? rows.map((r) => (r.employeeId === employeeId && r.month === month ? { ...r, deduction: value } : r))
       : [...rows, { id: `temp_${Date.now()}`, employeeId, month, presentDays: 0, otHours: 0, deduction: value }]);
     pushToast("Deduction saved");
-  }, [employees, archivedGuard, userId, notifyError, reloadAll, pushToast]);
+  }, [employees, archivedGuard, userId, notifyError, reloadAll, pushToast, runWrite]);
 
   const lockMonth = useCallback(async (companyId, month) => {
     const { error } = await supabase.from("month_locks").insert({
