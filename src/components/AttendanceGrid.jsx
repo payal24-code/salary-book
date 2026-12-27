@@ -15,17 +15,45 @@ import { Modal, Button } from "./UI";
 export default function AttendanceGrid({
   employee, company = null, companyId, month, days = [], holidays = [], locked = false,
   canEdit = true, onSave, onDelete, onRequestCorrection, showFlag = true,
+  onBulkSave, // TEMP: optional bulk mark handler (days[], status) used before 48-hour rule.
 }) {
   const monthDays = company ? cycleDateStrings(company, month) : monthDates(month);
   const today = todayISO();
   const [pickerDay, setPickerDay] = useState(null);
   const [pickerDraft, setPickerDraft] = useState({ status: "present", otHours: "", lateMarks: "", extraDay: false });
+  const [selectMode, setSelectMode] = useState(false); // TEMP bulk-mark mode
+  const [selectedDays, setSelectedDays] = useState([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const byDay = Object.fromEntries(days.map((d) => [d.day, d]));
   const summary = attendanceSummary(days);
   const flags = showFlag
     ? autoAbsentFlags({ attendanceDays: days, holidays, employeeId: employee?.id, companyId, month, company, today })
     : [];
   const holidayCount = holidays.filter((h) => h.companyId === companyId && monthDays.includes(h.date)).length;
+
+  const canBulk = !!onBulkSave && canEdit && !locked;
+  const isSelectableDay = (date) => canBulk && date <= today && !isHoliday(holidays, companyId, date);
+  const toggleSelectDay = (date) => {
+    if (!isSelectableDay(date)) return;
+    setSelectedDays((prev) => (prev.includes(date) ? prev.filter((d) => d !== date) : [...prev, date]));
+  };
+  const selectAllEligible = () => {
+    const eligible = monthDays.filter(isSelectableDay);
+    setSelectedDays((prev) => (prev.length === eligible.length ? [] : eligible));
+  };
+  const runBulk = async (status) => {
+    if (!onBulkSave || selectedDays.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const ok = await onBulkSave([...selectedDays].sort(), status);
+      if (ok !== false) {
+        setSelectedDays([]);
+        setSelectMode(false);
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const saveDay = (date, patch) => {
     if (!canEdit || locked) return;
@@ -78,7 +106,18 @@ export default function AttendanceGrid({
           <span className="text-rose-600 dark:text-rose-400">Late {summary.lateMarks}</span>
           <span className="text-indigo-600 dark:text-indigo-400" title="Extra paid days are included in Present">Extra {summary.extraDays || 0}/{MAX_EXTRA_DAYS_PER_CYCLE}</span>
         </div>
-        {locked && <span className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
+        <div className="flex items-center gap-2 flex-wrap">
+          {canBulk && (
+            <button
+              type="button"
+              onClick={() => { setSelectMode((v) => !v); setSelectedDays([]); }}
+              className={`text-xs font-medium rounded-lg px-2.5 py-1 border ${selectMode ? "border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300" : "border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-950"}`}
+            >
+              {selectMode ? "Cancel select" : "Select days"}
+            </button>
+          )}
+          {locked && <span className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-2.5 py-1 flex items-center gap-1"><Icon name="shield" size={13} /> Month locked — read only</span>}
+        </div>
       </div>
 
       {flags.length > 0 && (
@@ -91,12 +130,28 @@ export default function AttendanceGrid({
         </div>
       )}
 
+      {selectMode && canBulk && (
+        <div className="flex items-center justify-between gap-2 flex-wrap rounded-xl border border-indigo-100 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/40 px-3 py-2.5">
+          <div>
+            <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">Bulk mark (temp) — {selectedDays.length} selected</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Tap day cells to select, then mark Present or Absent. Holidays/future days can’t be selected.</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button type="button" onClick={selectAllEligible} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">{selectedDays.length ? "Clear" : "Select all"}</button>
+            <Button variant="secondary" disabled={bulkBusy || selectedDays.length === 0} onClick={() => runBulk("present")}>{bulkBusy ? "Saving…" : "Mark Present"}</Button>
+            <Button variant="secondary" disabled={bulkBusy || selectedDays.length === 0} onClick={() => runBulk("absent")}>Mark Absent</Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
         {monthDays.map((date) => {
           const rec = byDay[date];
           const holiday = isHoliday(holidays, companyId, date);
           const future = date > today;
           const editable = canEdit && !locked && !future;
+          const selectable = isSelectableDay(date);
+          const selected = selectedDays.includes(date);
           const tone = holiday
             ? "bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
             : rec?.status === "present"
@@ -106,15 +161,20 @@ export default function AttendanceGrid({
                 : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700";
 
           return (
-            <div key={date} className={`min-w-0 rounded-lg border p-1.5 sm:p-2 ${tone} ${editable && !holiday ? "cursor-pointer hover:brightness-95" : ""}`}>
+            <div key={date} className={`min-w-0 rounded-lg border p-1.5 sm:p-2 ${tone} ${selected ? "ring-2 ring-indigo-500" : ""} ${(selectMode ? selectable : (editable && !holiday)) ? "cursor-pointer hover:brightness-95" : ""}`}>
               <button
                 type="button"
-                disabled={!editable || holiday}
-                onClick={() => openPicker(date)}
+                disabled={selectMode ? !selectable : (!editable || holiday)}
+                onClick={() => (selectMode ? toggleSelectDay(date) : openPicker(date))}
                 className="w-full text-left disabled:cursor-default"
-                title={holiday ? "Company holiday" : future ? "Future date" : "Choose status, OT, late marks and extra day"}
+                title={selectMode ? (selectable ? "Select this day" : "Not selectable") : (holiday ? "Company holiday" : future ? "Future date" : "Choose status, OT, late marks and extra day")}
               >
-                <span className="block text-[10px] font-semibold leading-none whitespace-nowrap">{dayMonthShort(date)}</span>
+                <div className="flex items-start justify-between gap-1">
+                  <span className="block text-[10px] font-semibold leading-none whitespace-nowrap">{dayMonthShort(date)}</span>
+                  {selectMode && selectable && (
+                    <span className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[9px] ${selected ? "bg-indigo-600 border-indigo-600 text-white" : "border-slate-300 dark:border-slate-600 bg-white/70 dark:bg-slate-900/60"}`}>{selected ? "✓" : ""}</span>
+                  )}
+                </div>
                 <span className="block text-[9px] opacity-70 leading-none mt-0.5 truncate">{weekdayName(date)}</span>
                 <div className="mt-1.5 flex items-center gap-1">
                   <span className="block text-xs font-bold leading-none">
@@ -132,19 +192,19 @@ export default function AttendanceGrid({
                   </span>
                 )}
               </button>
-              {rec && canEdit && !locked && onRequestCorrection && (
+              {!selectMode && rec && canEdit && !locked && onRequestCorrection && (
                 <button type="button" onClick={() => onRequestCorrection(date)} className="mt-1 text-[9px] underline opacity-70 hover:opacity-100">
                   Request fix
                 </button>
               )}
-              {rec && canEdit && !locked && onDelete && (
+              {!selectMode && rec && canEdit && !locked && onDelete && (
                 <button type="button" onClick={() => onDelete(rec)} className="block text-[9px] opacity-60 hover:opacity-100" title="Remove entry">×</button>
               )}
             </div>
           );
         })}
       </div>
-      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours, late marks and extra paid day. Extra days are included in Present and each adds one day's wage (max {MAX_EXTRA_DAYS_PER_CYCLE} per cycle). Holidays are skipped by the 7-day flag.</p>
+      <p className="text-[11px] text-slate-400">Tap any day to change present/absent, OT hours, late marks and extra paid day. Extra days are included in Present and each adds one day's wage (max {MAX_EXTRA_DAYS_PER_CYCLE} per cycle). Use “Select days” for temporary bulk present/absent marking (removed when the 48-hour rule is added). Holidays are skipped by the 7-day flag.</p>
 
       <Modal open={!!pickerDay} onClose={() => setPickerDay(null)} title={pickerDay ? `Mark attendance — ${fmtDate(pickerDay)}` : "Mark attendance"}>
         <p className="text-xs text-slate-400 mb-4">Choose the status, OT hours, late marks and whether this was an extra paid day.</p>

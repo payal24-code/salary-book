@@ -223,6 +223,7 @@ function AppShell() {
     advanceAppliedFor, advanceAppliedAll, advanceTotalFor, advanceBalanceFor,
     outstandingFor, totalOutstanding, totalAdvancesAll, totalAdvanceBalance,
     monthLockFor, cycleForCompany, activeCycleForCompany, goEmployee, pushToast,
+    saveAttendanceDay: data.saveAttendanceDay, bulkSaveAttendanceDays: data.bulkSaveAttendanceDays,
   };
 
   if (data.loading) {

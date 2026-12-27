@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Icon from "../components/Icon";
 import { Badge, Button, FilterChip, StatCard } from "../components/UI";
 import { inr } from "../lib/utils";
-import { cycleDisplayLabel, cycleDisplayMonth, formatCycleRange } from "../lib/attendance";
+import { cycleDisplayLabel, cycleDisplayMonth, formatCycleRange, todayISO } from "../lib/attendance";
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
 import ExcelExportDialog from "../components/ExcelExportDialog";
 
@@ -10,17 +10,24 @@ export default function AttendanceSheetPage({ ctx }) {
   const {
     companies, employees, attendanceDays, holidays, months, allMonths, activeCycleForCompany,
     cycleForCompany, monthLockFor, pushToast, grossFor, deductionFor,
-    advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth,
+    advances, advanceAppliedFor, advanceBalanceFor, paymentsForMonth, bulkSaveAttendanceDays,
   } = ctx;
   const [companyId, setCompanyId] = useState(companies[0]?.id || "all");
   const [employeeId, setEmployeeId] = useState("all");
   const [month, setMonth] = useState(() => activeCycleForCompany(companies[0]?.id) || ctx.currentMonth);
   const [exportDialog, setExportDialog] = useState(null);
+  const [selectedKeys, setSelectedKeys] = useState([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   useEffect(() => {
     setEmployeeId("all");
+    setSelectedKeys([]);
     if (companyId !== "all") setMonth(activeCycleForCompany(companyId));
   }, [companyId, activeCycleForCompany]);
+
+  useEffect(() => {
+    setSelectedKeys([]);
+  }, [month, employeeId]);
 
   const company = companies.find((c) => c.id === companyId);
   const labelCompany = company || companies[0];
@@ -35,6 +42,47 @@ export default function AttendanceSheetPage({ ctx }) {
     grouping: "daily", scopeCompanyId: companyId, scopeEmployeeId: employeeId,
   }), [employees, companies, attendanceDays, holidays, month, companyId, employeeId]);
   const totals = useMemo(() => summarizeAttendanceRows(rows), [rows]);
+
+  const today = todayISO();
+  const rowKey = (r) => `${r.employeeDbId}__${r.period}`;
+  const isRowSelectable = (r) => {
+    if (!r.rowKind || r.rowKind !== "day") return false;
+    if (!r.editable) return false;
+    if (companyId === "all" || employeeId === "all") return false;
+    if (monthLockFor(companyId, month)) return false;
+    // future/holiday guarded by editable, but keep explicit guard
+    if (r.holiday || r.period > today) return false;
+    return true;
+  };
+  const selectableRows = rows.filter(isRowSelectable);
+  const selectableKeys = new Set(selectableRows.map(rowKey));
+  const selectedCount = selectedKeys.filter((k) => selectableKeys.has(k)).length;
+  const allSelected = selectableRows.length > 0 && selectedCount === selectableRows.length;
+
+  const toggleRow = (r) => {
+    const k = rowKey(r);
+    setSelectedKeys((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
+  };
+  const toggleAll = () => {
+    if (allSelected) setSelectedKeys([]);
+    else setSelectedKeys(selectableRows.map(rowKey));
+  };
+
+  const bulkMark = async (status) => {
+    const keys = new Set(selectedKeys.filter((k) => selectableKeys.has(k)));
+    const items = selectableRows.filter((r) => keys.has(rowKey(r))).map((r) => ({ employeeId: r.employeeDbId, day: r.period }));
+    if (items.length === 0) {
+      pushToast("Select at least one editable day first.", "danger");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const ok = await bulkSaveAttendanceDays(items, status);
+      if (ok) setSelectedKeys([]);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   if (companies.length === 0) {
     return <p className="text-sm text-slate-400">Add a company first, then use the attendance sheet.</p>;
@@ -111,10 +159,44 @@ export default function AttendanceSheetPage({ ctx }) {
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Bulk mark attendance <span className="text-[11px] font-normal text-amber-600 dark:text-amber-400">(temp — removed when 48-hour rule is added)</span></p>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {companyId === "all" || employeeId === "all"
+                ? "Select a specific company and worker to mark days directly."
+                : lock
+                  ? "This month is locked."
+                  : "Select day rows, then mark them Present or Absent. Holidays and future days can’t be selected."}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs text-slate-400">{selectedCount} selected</span>
+            <Button variant="secondary" disabled={bulkBusy || selectedCount === 0} onClick={() => bulkMark("present")}>
+              {bulkBusy ? "Saving…" : "Mark Present"}
+            </Button>
+            <Button variant="secondary" disabled={bulkBusy || selectedCount === 0} onClick={() => bulkMark("absent")}>
+              Mark Absent
+            </Button>
+            {selectedCount > 0 && (
+              <button type="button" onClick={() => setSelectedKeys([])} className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">Clear</button>
+            )}
+          </div>
+        </div>
         <div className="overflow-auto max-h-[32rem]">
           <table className="w-full text-xs">
             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950 text-slate-400">
               <tr>
+                <th className="px-3 py-3 text-left font-medium w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all editable days"
+                    checked={allSelected}
+                    disabled={selectableRows.length === 0}
+                    onChange={toggleAll}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  />
+                </th>
                 <th className="px-4 py-3 text-left font-medium">Date</th>
                 <th className="px-4 py-3 text-left font-medium">Worker</th>
                 <th className="px-4 py-3 text-left font-medium">Company</th>
@@ -130,8 +212,22 @@ export default function AttendanceSheetPage({ ctx }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
-                <tr key={`${r.period}_${r.employee}_${i}`} className="border-t border-slate-50 dark:border-slate-800">
+              {rows.map((r, i) => {
+                const key = rowKey(r);
+                const selectable = isRowSelectable(r);
+                const checked = selectedKeys.includes(key);
+                return (
+                <tr key={`${r.period}_${r.employee}_${i}`} className={`border-t border-slate-50 dark:border-slate-800 ${checked ? "bg-indigo-50/60 dark:bg-indigo-950/30" : ""}`}>
+                  <td className="px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${r.employee} ${r.period}`}
+                      checked={checked}
+                      disabled={!selectable}
+                      onChange={() => toggleRow(r)}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 disabled:opacity-40"
+                    />
+                  </td>
                   <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.period}</td>
                   <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{r.employee}{r.employeeId ? ` · ${r.employeeId}` : ""}</td>
                   <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">{r.company}</td>
@@ -147,15 +243,16 @@ export default function AttendanceSheetPage({ ctx }) {
                   <td className="px-4 py-2.5 text-right text-amber-600 dark:text-amber-400">{inr(r.lateCharge)}</td>
                   <td className="px-4 py-2.5 text-right font-semibold text-slate-800 dark:text-slate-100">{inr(r.salaryEarned)}</td>
                 </tr>
-              ))}
+                );
+              })}
               {rows.length === 0 && (
-                <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-400">No attendance rows for this selection.</td></tr>
+                <tr><td colSpan={13} className="px-4 py-10 text-center text-slate-400">No attendance rows for this selection.</td></tr>
               )}
             </tbody>
             {rows.length > 0 && (
               <tfoot className="sticky bottom-0 bg-indigo-50/80 dark:bg-indigo-950/80 text-slate-700 dark:text-slate-200 font-semibold">
                 <tr>
-                  <td className="px-4 py-3" colSpan={4}>Total</td>
+                  <td className="px-4 py-3" colSpan={5}>Total</td>
                   <td className="px-4 py-3 text-right">{totals.otHours}</td>
                   <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400">{totals.lateMarks}</td>
                   <td className="px-4 py-3 text-right text-indigo-600 dark:text-indigo-400">{totals.extraDays || 0}</td>
@@ -170,7 +267,7 @@ export default function AttendanceSheetPage({ ctx }) {
           </table>
         </div>
         <p className="text-[11px] text-slate-400 px-4 py-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800">
-          Present Days include extra paid days. One late mark is charged as one hour at the worker's existing OT rate. Company holidays are excluded from earnings and the 7-day flag.
+          Present Days include extra paid days. One late mark is charged as one hour at the worker's existing OT rate. Company holidays are excluded from earnings and the 7-day flag. Bulk mark is temporary and only available for one worker in an unlocked cycle.
         </p>
       </div>
 

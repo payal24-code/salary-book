@@ -370,9 +370,9 @@ export function useSalaryData(userId, pushToast) {
     });
   }, [employees, companies]);
 
-  const saveAttendanceDay = useCallback(async (employeeId, day, { status = "present", otHours = 0, lateMarks = 0, extraDay = false, note = "" } = {}) => {
+  const saveAttendanceDay = useCallback(async (employeeId, day, { status = "present", otHours = 0, lateMarks = 0, extraDay = false, note = "" } = {}, opts = {}) => {
     const emp = employees.find((e) => e.id === employeeId);
-    if (!emp || archivedGuard(employeeId)) return;
+    if (!emp || archivedGuard(employeeId)) return false;
     const mark = status === "absent" ? "absent" : "present";
     const company = companies.find((c) => c.id === emp.companyId);
     const month = cycleKeyForDate(company, day);
@@ -385,7 +385,7 @@ export function useSalaryData(userId, pushToast) {
       ).length;
       if (used >= MAX_EXTRA_DAYS_PER_CYCLE) {
         notifyError(new Error(`This employee already has ${MAX_EXTRA_DAYS_PER_CYCLE} extra paid days in this cycle.`));
-        return;
+        return false;
       }
     }
     const { data, error } = await runWrite(() => supabase.from("attendance_days").upsert({
@@ -400,11 +400,12 @@ export function useSalaryData(userId, pushToast) {
       note: note || null,
       entered_by: userId,
     }, { onConflict: "employee_id,day" }).select().single());
-    if (error) { notifyError(error); reloadAll(); return; }
+    if (error) { notifyError(error); reloadAll(); return false; }
     const next = [...attendanceDays.filter((d) => !(d.employeeId === employeeId && d.day === day)), toAttendanceDay(data)];
     setAttendanceDays(next);
     syncLocalMonthly(next, employeeId, day);
-    pushToast("Attendance saved");
+    if (!opts.silent) pushToast("Attendance saved");
+    return true;
   }, [employees, companies, archivedGuard, userId, attendanceDays, notifyError, reloadAll, syncLocalMonthly, pushToast, runWrite]);
 
   const deleteAttendanceDay = useCallback(async (id) => {
@@ -417,6 +418,78 @@ export function useSalaryData(userId, pushToast) {
     syncLocalMonthly(next, target.employeeId, target.day);
     pushToast("Attendance entry removed", "danger");
   }, [attendanceDays, archivedGuard, notifyError, reloadAll, syncLocalMonthly, pushToast, runWrite]);
+
+  // TEMP: bulk mark selected days present/absent from Attendance Sheet.
+  // Remove this once the 48-hour attendance entry rule is introduced.
+  const bulkSaveAttendanceDays = useCallback(async (items, status) => {
+    const mark = status === "absent" ? "absent" : "present";
+    const clean = (items || []).filter((it) => it?.employeeId && it?.day);
+    if (clean.length === 0) return false;
+    // Validate all rows belong to unlocked, non-archived employees.
+    for (const it of clean) {
+      const emp = employees.find((e) => e.id === it.employeeId);
+      if (!emp || archivedGuard(it.employeeId)) return false;
+      const company = companies.find((c) => c.id === emp.companyId);
+      const month = cycleKeyForDate(company, it.day);
+      if (monthLocks.some((l) => l.companyId === emp.companyId && l.month === month)) {
+        notifyError(new Error("One of the selected days is in a locked month."));
+        return false;
+      }
+    }
+    const payload = clean.map((it) => {
+      const emp = employees.find((e) => e.id === it.employeeId);
+      const existing = attendanceDays.find((d) => d.employeeId === it.employeeId && d.day === it.day);
+      return {
+        owner_id: userId,
+        company_id: emp.companyId,
+        employee_id: it.employeeId,
+        day: it.day,
+        status: mark,
+        ot_hours: mark === "present" ? Number(existing?.otHours || 0) : 0,
+        late_marks: mark === "present" ? Math.max(0, Math.floor(Number(existing?.lateMarks || 0))) : 0,
+        extra_day: mark === "present" ? !!existing?.extraDay : false,
+        note: existing?.note || null,
+        entered_by: userId,
+      };
+    });
+    const { data, error } = await runWrite(() => supabase
+      .from("attendance_days")
+      .upsert(payload, { onConflict: "employee_id,day" })
+      .select());
+    if (error) { notifyError(error); reloadAll(); return false; }
+    const saved = (data || []).map(toAttendanceDay);
+    const savedKeys = new Set(saved.map((d) => `${d.employeeId}__${d.day}`));
+    const next = [...attendanceDays.filter((d) => !savedKeys.has(`${d.employeeId}__${d.day}`)), ...saved];
+    setAttendanceDays(next);
+    // Rebuild monthly summaries for each touched employee.
+    const touchedEmployees = [...new Set(clean.map((it) => it.employeeId))];
+    const nextByEmp = new Map();
+    for (const id of touchedEmployees) nextByEmp.set(id, next.filter((d) => d.employeeId === id));
+    setMonthlyRecords((rows) => {
+      let out = rows;
+      for (const empId of touchedEmployees) {
+        const emp = employees.find((e) => e.id === empId);
+        const company = companies.find((c) => c.id === emp?.companyId);
+        if (!company) continue;
+        const empDays = nextByEmp.get(empId) || [];
+        const touchedMonths = new Set(clean.filter((it) => it.employeeId === empId).map((it) => cycleKeyForDate(company, it.day)));
+        const kept = out.filter((r) => !(r.employeeId === empId && touchedMonths.has(r.month)));
+        const rebuilt = Array.from(touchedMonths).map((month) => {
+          const prior = out.find((r) => r.employeeId === empId && r.month === month);
+          const summary = attendanceSummary(empDays.filter((d) => cycleKeyForDate(company, d.day) === month));
+          return {
+            id: prior?.id || `temp_${Date.now()}_${month}_${empId}`,
+            employeeId: empId, month, deduction: prior?.deduction || 0, ...summary,
+            presentDays: summary.regularDays,
+          };
+        });
+        out = [...kept, ...rebuilt];
+      }
+      return out;
+    });
+    pushToast(`${saved.length} day${saved.length === 1 ? "" : "s"} marked ${mark}`);
+    return true;
+  }, [employees, companies, attendanceDays, monthLocks, archivedGuard, userId, notifyError, pushToast, reloadAll, runWrite]);
 
   /* ---------------- Phase 2: holidays ---------------- */
   const addHoliday = useCallback(async ({ companyId, date, label }) => {
@@ -521,7 +594,7 @@ export function useSalaryData(userId, pushToast) {
     addCompany, updateCompany, deleteCompany,
     addEmployee, updateEmployee, deleteEmployee, archiveEmployee, unarchiveEmployee, transferEmployee,
     upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
-    saveAttendanceDay, deleteAttendanceDay,
+    saveAttendanceDay, deleteAttendanceDay, bulkSaveAttendanceDays,
     addHoliday, deleteHoliday,
     setDeduction, lockMonth, unlockMonth,
     submitCorrectionRequest, reviewCorrectionRequest, setOwnerCode,

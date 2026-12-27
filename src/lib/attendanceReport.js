@@ -22,15 +22,18 @@ function addDay(totals, emp, { present = false, absent = false, otHours = 0, lat
   totals.salaryEarned += basic + otPay + extraPay - lateCharge;
 }
 
-function makeRow(period, periodLabel, emp, company, totals, status = "") {
+function makeRow(period, periodLabel, emp, company, totals, status = "", meta = {}) {
   return {
     period,
     periodLabel,
+    employeeDbId: emp.id,
+    companyDbId: company?.id || "",
     employeeId: emp.code || "",
     employee: emp.name,
     company: company?.name || "",
     status,
     ...totals,
+    ...meta,
   };
 }
 
@@ -87,6 +90,7 @@ export function buildAttendanceReportRows({
           company,
           totals,
           holiday ? "Holiday" : present ? "Present" : absent ? "Absent" : "—",
+          { rowKind: "day", editable: !holiday && date <= today, holiday },
         ));
       }
       continue;

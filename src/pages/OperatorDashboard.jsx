@@ -271,6 +271,41 @@ export default function OperatorDashboard() {
     });
   };
 
+  // TEMP: bulk mark selected days present/absent (remove when 48-hour rule is added).
+  const bulkSaveAttendance = async (employeeId, dayList, status) => {
+    if (!company || loading || locked || !operatorInfo.can_mark_attendance) return false;
+    const activeCompany = company;
+    const companyId = activeCompany.id;
+    const mark = status === "absent" ? "absent" : "present";
+    const clean = [...new Set((dayList || []).filter(Boolean))];
+    if (clean.length === 0) return false;
+    return guarded(async () => {
+      const payload = clean.map((day) => {
+        const existing = days.find((d) => d.employee_id === employeeId && d.day === day);
+        return {
+          owner_id: operatorInfo.owner_id,
+          company_id: companyId,
+          employee_id: employeeId,
+          day,
+          status: mark,
+          ot_hours: mark === "present" ? Number(existing?.ot_hours || 0) : 0,
+          late_marks: mark === "present" ? Math.max(0, Math.floor(Number(existing?.late_marks || 0))) : 0,
+          extra_day: mark === "present" ? !!existing?.extra_day : false,
+          note: existing?.note || null,
+          entered_by: user.id,
+        };
+      });
+      const { error: saveError } = await supabase
+        .from("attendance_days")
+        .upsert(payload, { onConflict: "employee_id,day" });
+      if (selectedCompanyIdRef.current !== companyId) return;
+      if (saveError) { setError("Could not save attendance: " + saveError.message); return false; }
+      showToast(`${clean.length} day${clean.length === 1 ? "" : "s"} marked ${mark}`);
+      load(activeCompany, { month: cycleMonth });
+      return true;
+    });
+  };
+
   const addAdvance = async (employeeId, { date, amount, note }) => {
     if (!company || loading || locked || !operatorInfo.can_add_advances) return;
     const activeCompany = company;
@@ -510,6 +545,7 @@ export default function OperatorDashboard() {
                             locked={locked}
                             canEdit={!locked}
                             onSave={(day, values) => saveAttendance(e.id, day, values)}
+                            onBulkSave={(selectedDays, status) => bulkSaveAttendance(e.id, selectedDays, status)}
                             onRequestCorrection={(day) => setCorrectionFor({ employee: e, day, entityType: "attendance", entries: employeeAdvances })}
                           />
                         ) : (
