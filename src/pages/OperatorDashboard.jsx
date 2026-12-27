@@ -9,7 +9,7 @@ import ThemeSelector from "../components/ThemeSelector";
 import AttendanceGrid from "../components/AttendanceGrid";
 import { Modal, Badge } from "../components/UI";
 import { beginOperation, endOperation, hasPendingOperations } from "../lib/operationGuard";
-import { AUTO_REFRESH_MS } from "../lib/refreshConfig";
+import { AUTO_REFRESH_ENABLED, AUTO_REFRESH_MS } from "../lib/refreshConfig";
 import { AdvanceForm, CorrectionRequestForm } from "../components/Forms";
 
 function addOneDay(date) {
@@ -204,8 +204,9 @@ export default function OperatorDashboard() {
 
   // Silently pull the latest company data every 30 seconds so owner edits and
   // other operators' changes appear without manual refresh or a loading flash.
+  // Temporarily disabled while bulk attendance is being worked on.
   useEffect(() => {
-    if (!company) return;
+    if (!AUTO_REFRESH_ENABLED || !company) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
       if (hasPendingOperations()) return;

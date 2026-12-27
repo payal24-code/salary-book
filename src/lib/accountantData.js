@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { fetchAllRows } from "./fetchAll";
-import { AUTO_REFRESH_MS } from "./refreshConfig";
+import { AUTO_REFRESH_ENABLED, AUTO_REFRESH_MS } from "./refreshConfig";
 import { beginOperation, endOperation, hasPendingOperations } from "./operationGuard";
 import {
   toCompany, toEmployee, toRecord, toDeduction, toAdvance,
@@ -83,8 +83,9 @@ export function useAccountantData(ownerId, pushToast) {
 
   useEffect(() => { reloadAll(); }, [reloadAll]);
 
+  // Temporarily disabled while bulk attendance is being worked on.
   useEffect(() => {
-    if (!ownerId) return;
+    if (!AUTO_REFRESH_ENABLED || !ownerId) return;
     const refresh = () => {
       if (document.visibilityState === "visible" && !hasPendingOperations()) {
         reloadRef.current?.({ silent: true });

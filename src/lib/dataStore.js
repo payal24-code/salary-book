@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { fetchAllRows } from "./fetchAll";
 import { attendanceSummary, cycleDateRange, cycleKeyForDate, MAX_EXTRA_DAYS_PER_CYCLE } from "./attendance";
-import { AUTO_REFRESH_MS } from "./refreshConfig";
+import { AUTO_REFRESH_ENABLED, AUTO_REFRESH_MS } from "./refreshConfig";
 import { beginOperation, endOperation, hasPendingOperations } from "./operationGuard";
 
 /* Maps between the DB's snake_case columns and the app's camelCase objects. */
@@ -159,8 +159,9 @@ export function useSalaryData(userId, pushToast) {
 
   // Silently pull the latest data every 30 seconds so changes made on another
   // device (or by an operator) appear without a manual refresh or loading flash.
+  // Temporarily disabled while bulk attendance is being worked on.
   useEffect(() => {
-    if (!userId) return;
+    if (!AUTO_REFRESH_ENABLED || !userId) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
       if (hasPendingOperations()) return;

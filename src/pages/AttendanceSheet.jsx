@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Icon from "../components/Icon";
 import { Badge, Button, FilterChip, StatCard } from "../components/UI";
 import { inr } from "../lib/utils";
-import { cycleDisplayLabel, cycleDisplayMonth, formatCycleRange, todayISO } from "../lib/attendance";
+import { cycleDateRange, cycleDisplayLabel, cycleDisplayMonth, formatCycleRange, isHoliday, todayISO } from "../lib/attendance";
 import { buildAttendanceReportRows, summarizeAttendanceRows } from "../lib/attendanceReport";
 import ExcelExportDialog from "../components/ExcelExportDialog";
 
@@ -18,15 +18,24 @@ export default function AttendanceSheetPage({ ctx }) {
   const [exportDialog, setExportDialog] = useState(null);
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  // Mark attendance for a chosen date across selected employees (same flow as operator).
+  const [markDate, setMarkDate] = useState("");
+  const [markSelectedIds, setMarkSelectedIds] = useState([]);
+  const [markSearch, setMarkSearch] = useState("");
+  const [markBusy, setMarkBusy] = useState(false);
 
   useEffect(() => {
     setEmployeeId("all");
     setSelectedKeys([]);
+    setMarkSelectedIds([]);
+    setMarkDate("");
     if (companyId !== "all") setMonth(activeCycleForCompany(companyId));
   }, [companyId, activeCycleForCompany]);
 
   useEffect(() => {
     setSelectedKeys([]);
+    setMarkSelectedIds([]);
+    setMarkDate("");
   }, [month, employeeId]);
 
   const company = companies.find((c) => c.id === companyId);
@@ -81,6 +90,44 @@ export default function AttendanceSheetPage({ ctx }) {
       if (ok) setSelectedKeys([]);
     } finally {
       setBulkBusy(false);
+    }
+  };
+
+  const markRange = company ? cycleDateRange(company, month) : null;
+  const maxMarkDate = markRange ? (markRange.end > today ? today : markRange.end) : today;
+  const effectiveMarkDate = markDate && markRange && markDate >= markRange.start && markDate <= maxMarkDate
+    ? markDate : maxMarkDate;
+  const markHoliday = companyId !== "all" && isHoliday(holidays, companyId, effectiveMarkDate);
+  const markEmployeeList = companyId === "all" ? [] : employees.filter((e) => e.companyId === companyId);
+  const markQuery = markSearch.trim().toLowerCase();
+  const filteredMarkEmployees = markEmployeeList.filter((e) =>
+    !markQuery || e.name?.toLowerCase().includes(markQuery) || (e.code || "").toLowerCase().includes(markQuery)
+  );
+  const canMarkByDate = companyId !== "all" && !!company && !!markRange && !lock && !markHoliday;
+
+  const toggleMarkEmployee = (id) => {
+    setMarkSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  };
+  const toggleMarkVisible = () => {
+    const visibleIds = filteredMarkEmployees.map((e) => e.id);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => markSelectedIds.includes(id));
+    setMarkSelectedIds((prev) => allVisibleSelected
+      ? prev.filter((id) => !visibleIds.includes(id))
+      : [...new Set([...prev, ...visibleIds])]);
+  };
+  const markSelectedEmployees = async (status) => {
+    if (!canMarkByDate) return;
+    const ids = markSelectedIds.filter((id) => markEmployeeList.some((e) => e.id === id));
+    if (ids.length === 0) {
+      pushToast("Select at least one employee first.", "danger");
+      return;
+    }
+    setMarkBusy(true);
+    try {
+      const ok = await bulkSaveAttendanceDays(ids.map((employeeId) => ({ employeeId, day: effectiveMarkDate })), status);
+      if (ok) setMarkSelectedIds([]);
+    } finally {
+      setMarkBusy(false);
     }
   };
 
@@ -156,6 +203,97 @@ export default function AttendanceSheetPage({ ctx }) {
         <StatCard icon="alert" label="Late Marks" value={totals.lateMarks} tone="rose" />
         <StatCard icon="plus" label="Extra Days" value={totals.extraDays || 0} tone="indigo" />
         <StatCard icon="wallet" label="Wages Earned" value={inr(totals.salaryEarned)} tone="amber" />
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 space-y-3">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Mark attendance for a date</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {companyId === "all"
+                  ? "Select a specific company above to mark attendance by date."
+                  : lock
+                    ? "This month is locked."
+                    : markHoliday
+                      ? "The selected date is a company holiday."
+                      : "Select employees, pick a date, then mark everyone Present or Absent for that day."}
+              </p>
+            </div>
+            <span className="text-[11px] text-slate-400">{markSelectedIds.length} selected</span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <input
+              type="date"
+              value={effectiveMarkDate}
+              min={markRange?.start}
+              max={maxMarkDate}
+              onChange={(e) => setMarkDate(e.target.value)}
+              disabled={!canMarkByDate}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 disabled:opacity-50"
+            />
+            <button
+              type="button"
+              disabled={!canMarkByDate || filteredMarkEmployees.length === 0}
+              onClick={toggleMarkVisible}
+              className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-50"
+            >
+              {filteredMarkEmployees.length > 0 && filteredMarkEmployees.every((e) => markSelectedIds.includes(e.id)) ? "Clear visible" : "Select visible"}
+            </button>
+            <button
+              type="button"
+              disabled={markSelectedIds.length === 0}
+              onClick={() => setMarkSelectedIds([])}
+              className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-50"
+            >
+              Clear
+            </button>
+            <div className="flex-1" />
+            <Button variant="secondary" disabled={!canMarkByDate || markBusy || markSelectedIds.length === 0} onClick={() => markSelectedEmployees("present")}>
+              {markBusy ? "Saving…" : "Mark Present"}
+            </Button>
+            <Button variant="secondary" disabled={!canMarkByDate || markBusy || markSelectedIds.length === 0} onClick={() => markSelectedEmployees("absent")}>
+              Mark Absent
+            </Button>
+          </div>
+          {companyId !== "all" && (
+            <>
+              <input
+                type="search"
+                value={markSearch}
+                onChange={(e) => setMarkSearch(e.target.value)}
+                placeholder="Search employees by name or ID…"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 focus:border-indigo-300 dark:focus:border-indigo-700"
+              />
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-56 overflow-auto">
+                {filteredMarkEmployees.map((e) => {
+                  const checked = markSelectedIds.includes(e.id);
+                  const dayRec = attendanceDays.find((d) => d.employeeId === e.id && d.day === effectiveMarkDate);
+                  return (
+                    <label key={e.id} className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs cursor-pointer ${checked ? "border-indigo-300 dark:border-indigo-700 bg-indigo-50/60 dark:bg-indigo-950/40 text-slate-800 dark:text-slate-100" : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-950 text-slate-600 dark:text-slate-300"}`}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!canMarkByDate}
+                        onChange={() => toggleMarkEmployee(e.id)}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 disabled:opacity-40 shrink-0"
+                      />
+                      <span className="truncate flex-1">{e.name}{e.code ? ` · ${e.code}` : ""}</span>
+                      {dayRec && (
+                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${dayRec.status === "present" ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300" : "bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300"}`}>
+                          {dayRec.status === "present" ? "P" : "A"}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+                {filteredMarkEmployees.length === 0 && (
+                  <p className="text-xs text-slate-400 col-span-full py-2">No employees match this search.</p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
