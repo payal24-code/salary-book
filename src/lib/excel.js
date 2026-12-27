@@ -78,8 +78,9 @@ export const EXCEL_COLUMN_GROUPS = [
 ];
 
 export const EXCEL_COLUMNS = EXCEL_COLUMN_GROUPS.flatMap((group) => group.columns);
-// Reports default to every field in one table: "everything" before export.
-export const DEFAULT_EXCEL_COLUMNS = EXCEL_COLUMNS.map((c) => c.key);
+// First-time default: ID, Name and Company. After a download, the exported
+// selection is remembered as the default for the next export.
+export const DEFAULT_EXCEL_COLUMNS = ["employeeId", "employee", "company"];
 
 /**
  * Builds one summary row per employee for the selected cycle: present days,

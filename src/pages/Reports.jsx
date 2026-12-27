@@ -75,7 +75,7 @@ export default function ReportsPage({ ctx }) {
           <div>
             <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Export Report</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Ask everything before export: format, month, company, every field (Present, Absent, OT, Late, Extra Days, earnings, advances, payments, dues) and totals.
+              Choose format, month, company, fields (Present, Absent, OT, Late, Extra Days, earnings, advances, payments, dues) and totals before exporting. Defaults to ID, Name &amp; Company; your last download&apos;s fields become the new default.
             </p>
           </div>
           <Badge tone="indigo">{EXCEL_COLUMNS.length} fields available</Badge>

@@ -84,7 +84,8 @@ export default function ReportExportDialog({
   return (
     <Modal open={open} onClose={onClose} title="Export Report">
       <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-        Choose the format, scope and every field you want — all in one clean table, one row per employee.
+        Choose the format, scope and fields you want — all in one clean table, one row per employee.
+        Starts with ID, Name &amp; Company; the fields you download become the default next time.
       </p>
 
       <div className="space-y-4 max-h-[62vh] overflow-y-auto pr-1">

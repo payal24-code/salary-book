@@ -68,14 +68,13 @@ assert.equal(rows[0].advanceGiven, 4500, "advance given counts entries dated ins
 assert.equal(rows[1].advanceGiven, 0);
 assert.ok(!("advanceUsed" in rows[0]), "advance used column is gone");
 
-assert.deepEqual(DEFAULT_EXCEL_COLUMNS, EXCEL_COLUMNS.map((c) => c.key), "Reports asks for every field by default");
+assert.deepEqual(DEFAULT_EXCEL_COLUMNS, ["employeeId", "employee", "company"], "first export defaults to ID, Name and Company");
 const defaults = selectExcelColumns(rows, DEFAULT_EXCEL_COLUMNS);
 assert.equal(defaults.length, 100);
-assert.deepEqual(Object.keys(defaults[0]), EXCEL_COLUMNS.map((c) => c.label));
+assert.deepEqual(Object.keys(defaults[0]), ["ID", "Name", "Company"]);
 assert.equal(defaults[0]["ID"], "X-1");
 assert.equal(defaults[0]["Name"], "Worker 1");
-assert.equal(defaults[0]["Present"], 22);
-assert.equal(defaults[0]["Absent"], 8);
+assert.equal(defaults[0]["Company"], "Company X");
 
 const custom = selectExcelColumns(rows, ["presentDays", "otHours", "dailyWage", "otRate", "advanceGiven", "advanceBalance"]);
 assert.deepEqual(
@@ -92,7 +91,8 @@ assert.equal(custom[0]["Adv Bal"], 50);
 assert.ok(!("ID" in custom[0]), "ID can be deselected");
 assert.ok(!("Name" in custom[0]), "Name can be deselected");
 
-const all = selectExcelColumns(rows, EXCEL_COLUMNS.map((c) => c.key));
+const allKeys = EXCEL_COLUMNS.map((c) => c.key);
+const all = selectExcelColumns(rows, allKeys);
 assert.equal(Object.keys(all[0]).length, EXCEL_COLUMNS.length);
 assert.ok(Object.keys(all[0]).every((h) => h.length <= 13), "every Excel header is short");
 assert.equal(all[0]["Due"], rows[0].gross - rows[0].lateCharge - rows[0].deduction - 200 - 300, "outstanding still uses automatic advance deduction");
@@ -102,17 +102,17 @@ assert.equal(widths.length, EXCEL_COLUMNS.length);
 assert.ok(widths.every((w) => w.wch >= 8 && w.wch <= 40), "auto-sized column widths stay in a readable range");
 assert.ok(widths[Object.keys(all[0]).indexOf("Advance Given")].wch >= 15, "Advance Given column is pre-sized");
 
-const table = buildReportTable(rows, DEFAULT_EXCEL_COLUMNS, { includeTotals: true });
+const table = buildReportTable(rows, allKeys, { includeTotals: true });
 assert.deepEqual(table.headers, EXCEL_COLUMNS.map((c) => c.label));
 assert.equal(table.body.length, 100, "clean report stays one row per employee");
 assert.equal(table.totals[table.headers.indexOf("TOTAL")] ?? table.totals[0], "TOTAL");
 assert.equal(table.totals[table.headers.indexOf("Present")], 2200);
 assert.equal(table.totals[table.headers.indexOf("Absent")], 800);
 assert.ok(reportColumnWidths([table.headers, ...table.body]).every((w) => w.wch >= 9 && w.wch <= 40));
-assert.equal(buildReportTable(rows, DEFAULT_EXCEL_COLUMNS, { includeTotals: false }).totals, null);
+assert.equal(buildReportTable(rows, allKeys, { includeTotals: false }).totals, null);
 
 console.log("ok  100 employees export as 100 rows with present days and combined OT hours");
 console.log("ok  Advance Given counts advances handed out in the cycle (not advance used)");
-console.log("ok  defaults to every field in one table, all deselectable, with short Excel headers");
+console.log("ok  defaults to ID + Name + Company; every field is selectable with short Excel headers");
 console.log("ok  owner-selected columns control the file and auto-sized widths need no expanding");
 console.log("\nAll Excel export tests passed.");
