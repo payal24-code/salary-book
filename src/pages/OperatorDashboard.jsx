@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabaseClient";
 import { fetchAllRows } from "../lib/fetchAll";
 import { useAuth } from "../lib/AuthContext";
 import { currentMonthKey, inr } from "../lib/utils";
-import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, shiftMonthKey, todayISO, MAX_EXTRA_DAYS_PER_CYCLE } from "../lib/attendance";
+import { cycleDateRange, cycleDisplayMonth, cycleKeyForDate, shiftMonthKey, todayISO, MAX_EXTRA_DAYS_PER_CYCLE, isHoliday } from "../lib/attendance";
 import Icon from "../components/Icon";
 import ThemeSelector from "../components/ThemeSelector";
 import AttendanceGrid from "../components/AttendanceGrid";
@@ -51,6 +51,10 @@ export default function OperatorDashboard() {
   const [correctionFor, setCorrectionFor] = useState(null);
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState(null);
+  // Daily attendance marking (by date): select employees and mark one date at once.
+  const [markDate, setMarkDate] = useState("");
+  const [markSelectedIds, setMarkSelectedIds] = useState([]);
+  const [markBusy, setMarkBusy] = useState(false);
 
   const requestSeq = useRef(0);
   const selectedCompanyIdRef = useRef("");
@@ -68,6 +72,8 @@ export default function OperatorDashboard() {
   const locked = locks.some((l) => l.month === cycleMonth);
   const today = todayISO();
   const defaultAdvanceDate = today < start ? start : today > end ? end : today;
+  const defaultMarkDate = today < start ? start : today > end ? end : today;
+  const effectiveMarkDate = (markDate && markDate >= start && markDate <= end) ? markDate : defaultMarkDate;
 
   useEffect(() => {
     selectedCompanyIdRef.current = selectedCompanyId;
@@ -179,6 +185,8 @@ export default function OperatorDashboard() {
     setAdvanceFor(null);
     setCorrectionFor(null);
     setSearch("");
+    setMarkSelectedIds([]);
+    setMarkDate("");
     setDays([]);
     setHolidays([]);
     setLocks([]);
@@ -233,7 +241,7 @@ export default function OperatorDashboard() {
   const guarded = async (run) => {
     beginOperation();
     try {
-      await run();
+      return await run();
     } finally {
       endOperation();
     }
@@ -304,6 +312,53 @@ export default function OperatorDashboard() {
       load(activeCompany, { month: cycleMonth });
       return true;
     });
+  };
+
+  // Mark one selected date for many employees (regular daily marking, not per-day bulk range).
+  const markSelectedEmployees = async (status) => {
+    if (!company || loading || locked || !operatorInfo.can_mark_attendance) return false;
+    const activeCompany = company;
+    const companyId = activeCompany.id;
+    const mark = status === "absent" ? "absent" : "present";
+    const day = effectiveMarkDate;
+    if (!day || day < start || day > end) { setError("Choose a date inside this cycle."); return false; }
+    if (isHoliday(holidays, companyId, day)) { setError("Selected date is a company holiday."); return false; }
+    const ids = markSelectedIds.filter((id) => employees.some((e) => e.id === id));
+    if (ids.length === 0) { setError("Select at least one employee."); return false; }
+    setMarkBusy(true);
+    try {
+      return await guarded(async () => {
+        const payload = ids.map((employeeId) => {
+          const existing = days.find((d) => d.employee_id === employeeId && d.day === day);
+          return {
+            owner_id: operatorInfo.owner_id,
+            company_id: companyId,
+            employee_id: employeeId,
+            day,
+            status: mark,
+            ot_hours: mark === "present" ? Number(existing?.ot_hours || 0) : 0,
+            late_marks: mark === "present" ? Math.max(0, Math.floor(Number(existing?.late_marks || 0))) : 0,
+            extra_day: mark === "present" ? !!existing?.extra_day : false,
+            note: existing?.note || null,
+            entered_by: user.id,
+          };
+        });
+        const { data, error: saveError } = await supabase
+          .from("attendance_days")
+          .upsert(payload, { onConflict: "employee_id,day" })
+          .select();
+        if (selectedCompanyIdRef.current !== companyId) return;
+        if (saveError) { setError("Could not save attendance: " + saveError.message); return false; }
+        const saved = data || [];
+        const savedKeys = new Set(saved.map((d) => `${d.employee_id}__${d.day}`));
+        setDays((current) => [...current.filter((d) => !savedKeys.has(`${d.employee_id}__${d.day}`)), ...saved]);
+        showToast(`${ids.length} employee${ids.length === 1 ? "" : "s"} marked ${mark} for ${day}`);
+        setMarkSelectedIds([]);
+        return true;
+      });
+    } finally {
+      setMarkBusy(false);
+    }
   };
 
   const addAdvance = async (employeeId, { date, amount, note }) => {
@@ -463,7 +518,57 @@ export default function OperatorDashboard() {
 
         {company && !loading && employees.length > 0 && (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 space-y-3">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Mark attendance for a date</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Select employees, pick a date, then mark everyone Present or Absent for that day.</p>
+                </div>
+                <span className="text-[11px] text-slate-400">{markSelectedIds.length} selected</span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  type="date"
+                  value={effectiveMarkDate}
+                  min={start}
+                  max={end > today ? today : end}
+                  onChange={(e) => setMarkDate(e.target.value)}
+                  disabled={locked || !operatorInfo.can_mark_attendance}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  disabled={locked || !operatorInfo.can_mark_attendance}
+                  onClick={() => {
+                    const visibleIds = filteredEmployees.map((e) => e.id);
+                    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => markSelectedIds.includes(id));
+                    setMarkSelectedIds((prev) => allVisibleSelected
+                      ? prev.filter((id) => !visibleIds.includes(id))
+                      : [...new Set([...prev, ...visibleIds])]);
+                  }}
+                  className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-50"
+                >
+                  {filteredEmployees.length > 0 && filteredEmployees.every((e) => markSelectedIds.includes(e.id)) ? "Clear visible" : "Select visible"}
+                </button>
+                <button type="button" disabled={markSelectedIds.length === 0} onClick={() => setMarkSelectedIds([])} className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-50">Clear</button>
+                <div className="flex-1" />
+                <button
+                  type="button"
+                  disabled={markBusy || locked || !operatorInfo.can_mark_attendance || markSelectedIds.length === 0}
+                  onClick={() => markSelectedEmployees("present")}
+                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-2 text-xs font-medium text-white"
+                >
+                  {markBusy ? "Saving…" : "Mark Present"}
+                </button>
+                <button
+                  type="button"
+                  disabled={markBusy || locked || !operatorInfo.can_mark_attendance || markSelectedIds.length === 0}
+                  onClick={() => markSelectedEmployees("absent")}
+                  className="rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 px-3 py-2 text-xs font-medium text-white"
+                >
+                  Mark Absent
+                </button>
+              </div>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="search" size={15} /></span>
                 <input
@@ -474,8 +579,8 @@ export default function OperatorDashboard() {
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900 focus:border-indigo-300 dark:focus:border-indigo-700"
                 />
               </div>
-              <p className="text-[11px] text-slate-400 mt-2">
-                {filteredEmployees.length} of {employees.length} employees · tap a name to open or close its calendar
+              <p className="text-[11px] text-slate-400">
+                {filteredEmployees.length} of {employees.length} employees · tick employees for the selected date, or tap a name to open its calendar
               </p>
             </div>
             <div className="divide-y divide-slate-50 dark:divide-slate-800">
@@ -483,24 +588,44 @@ export default function OperatorDashboard() {
                 const expanded = expandedId === e.id;
                 const employeeDays = days.filter((d) => d.employee_id === e.id);
                 const employeeAdvances = advances.filter((a) => a.employee_id === e.id);
+                const markSelected = markSelectedIds.includes(e.id);
+                const dayRec = employeeDays.find((d) => d.day === effectiveMarkDate);
+                const dayStatus = dayRec?.status;
                 return (
-                  <div key={e.id}>
-                    <button
-                      onClick={() => setExpandedId(expanded ? null : e.id)}
-                      aria-expanded={expanded}
-                      className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-950"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs font-semibold shrink-0">
-                          {(e.name || "?").split(" ").map((n) => n[0]).slice(0, 2).join("")}
+                  <div key={e.id} className={markSelected ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""}>
+                    <div className="flex items-center gap-2 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${e.name}`}
+                        checked={markSelected}
+                        disabled={locked || !operatorInfo.can_mark_attendance}
+                        onChange={() => setMarkSelectedIds((prev) => prev.includes(e.id) ? prev.filter((id) => id !== e.id) : [...prev, e.id])}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 disabled:opacity-40 shrink-0"
+                      />
+                      <button
+                        onClick={() => setExpandedId(expanded ? null : e.id)}
+                        aria-expanded={expanded}
+                        className="flex-1 min-w-0 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-950 rounded-lg -my-1 py-1"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs font-semibold shrink-0">
+                            {(e.name || "?").split(" ").map((n) => n[0]).slice(0, 2).join("")}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{e.name}</p>
+                            <p className="text-xs text-slate-400 truncate">{e.employee_code}</p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{e.name}</p>
-                          <p className="text-xs text-slate-400 truncate">{e.employee_code}</p>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {dayStatus && (
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${dayStatus === "present" ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300" : "bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300"}`}>
+                              {dayStatus === "present" ? "P" : "A"}
+                            </span>
+                          )}
+                          <Icon name="chevronRight" size={16} className={`text-slate-400 transition-transform ${expanded ? "rotate-90" : ""}`} />
                         </div>
-                      </div>
-                      <Icon name="chevronRight" size={16} className={`shrink-0 text-slate-400 transition-transform ${expanded ? "rotate-90" : ""}`} />
-                    </button>
+                      </button>
+                    </div>
 
                     {expanded && (
                       <div className="px-4 pb-4 space-y-4 bg-slate-50/60 dark:bg-slate-950/60">
