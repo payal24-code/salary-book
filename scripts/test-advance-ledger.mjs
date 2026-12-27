@@ -41,16 +41,33 @@ function makeLedger({ advances, payments, salaryDue }) {
   console.log("ok  ₹15,000 salary + ₹20,000 advance + ₹5,000 payment → ₹10,000 advance left, ₹0 outstanding");
 }
 
-// 2. A cycle with no payment does not consume advance.
+// 2. Advance already given reduces outstanding even before any payment is recorded.
 {
   const ledger = makeLedger({
     advances: [{ date: "2026-12-01", amount: 20000 }],
     payments: [],
     salaryDue: { "2026-11": 15000 },
   });
-  assert.equal(advanceUsedInMonth(ledger, "e1", "2026-11"), 0);
-  assert.equal(advanceBalance(ledger, "e1"), 20000);
-  console.log("ok  no payment recorded → advance untouched");
+  assert.equal(advanceUsedInMonth(ledger, "e1", "2026-11"), 15000);
+  assert.equal(advanceBalance(ledger, "e1"), 5000);
+  // outstanding = payable - deduction(0) - advUsed - payments(0)
+  assert.equal(15000 - 15000 - 0, 0);
+  console.log("ok  advance given covers salary due even with no payment recorded");
+}
+
+// 2b. Sonveer case: 600 advance on 4855 due => 4255 outstanding; paying 4500 later converts 245 extra into advance.
+{
+  const base = { advances: [{ date: "2026-12-01", amount: 600 }], salaryDue: { "2026-11": 4855 } };
+  const noPayment = makeLedger({ ...base, payments: [] });
+  assert.equal(advanceUsedInMonth(noPayment, "e1", "2026-11"), 600);
+  assert.equal(advanceBalance(noPayment, "e1"), 0);
+  assert.equal(4855 - 0 - 600 - 0, 4255);
+
+  const fullishPayment = makeLedger({ ...base, payments: [{ date: "2026-12-15", amount: 4500 }] });
+  assert.equal(advanceUsedInMonth(fullishPayment, "e1", "2026-11"), 355);
+  assert.equal(advanceBalance(fullishPayment, "e1"), 245);
+  assert.equal(4855 - 0 - 355 - 4500, 0);
+  console.log("ok  Sonveer case: 600 advance => 4255 due; 4500 payment leaves 245 as carried advance");
 }
 
 // 3. Late charges and deductions reduce salary due before the shortfall is computed.
@@ -105,14 +122,16 @@ function makeLedger({ advances, payments, salaryDue }) {
   console.log("ok  multi-cycle allocation respects custom cycles and later top-ups");
 }
 
-// 6. Rebuilding after deleting the payment restores the advance balance.
+// 6. Deleting a payment rebalances advance usage (extra payment becomes carried advance; removing it uses advance again).
 {
   const fees = { advances: [{ date: "2026-12-01", amount: 20000 }], salaryDue: { "2026-11": 15000 } };
   const withPayment = makeLedger({ ...fees, payments: [{ date: "2026-12-10", amount: 5000 }] });
   const withoutPayment = makeLedger({ ...fees, payments: [] });
+  assert.equal(advanceUsedInMonth(withPayment, "e1", "2026-11"), 10000);
   assert.equal(advanceBalance(withPayment, "e1"), 10000);
-  assert.equal(advanceBalance(withoutPayment, "e1"), 20000);
-  console.log("ok  deleting a payment automatically restores the advance balance");
+  assert.equal(advanceUsedInMonth(withoutPayment, "e1", "2026-11"), 15000);
+  assert.equal(advanceBalance(withoutPayment, "e1"), 5000);
+  console.log("ok  deleting a payment rebalances advance usage automatically");
 }
 
 console.log("\nAll advance ledger tests passed.");

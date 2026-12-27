@@ -6,11 +6,11 @@ import { cycleKeyForDate } from "./attendance.js";
  * recomputed from the underlying rows, so editing or deleting a payment,
  * attendance day, deduction or advance always keeps every total in sync.
  *
- * Rule: when a cycle has at least one payment, any shortfall between salary
- * due (gross − late charges − deductions) and the payments made is covered
- * automatically from advance, capped by the advance received up to that
- * cycle. A cycle with no payment leaves its advance untouched (it stays as
- * outstanding), and unused advance carries forward to later cycles.
+ * Rule: any shortfall between salary due (gross − late charges − deductions)
+ * and the payments made is covered automatically from advance, capped by the
+ * advance received up to that cycle. This applies even when no payment has been
+ * recorded yet, so cash already given as advance reduces outstanding. Unused
+ * advance carries forward to later cycles.
  */
 export function buildAdvanceLedger({
   employees = [],
@@ -47,7 +47,6 @@ export function buildAdvanceLedger({
     for (const month of months) {
       receivedSoFar += receivedByMonth.get(month) || 0;
       const payTotal = paidByMonth.get(month) || 0;
-      if (payTotal <= 0) continue;
 
       const g = grossFor(emp.id, month) || {};
       const deduction = Number(deductionFor(emp.id, month) || 0);

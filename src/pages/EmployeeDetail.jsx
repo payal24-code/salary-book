@@ -172,7 +172,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
                 <Row label="Advance Entries" value={empAdvancesAll.length} />
                 <Row label="Payment Entries" value={empPaymentsAll.length} />
               </div>
-              <p className="text-xs text-slate-400 mt-4 leading-relaxed">When you record a payment, any shortfall between the salary due and the amount paid is automatically taken from advance. Whatever remains is carried forward to later cycles.</p>
+              <p className="text-xs text-slate-400 mt-4 leading-relaxed">Advance already given reduces outstanding. Any shortfall between salary due and payments is covered from advance automatically, and if you pay more than the remaining due the extra becomes advance carried forward.</p>
             </div>
           </div>
         </div>
@@ -244,7 +244,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3"><p className="text-[11px] text-slate-400">Used (all cycles)</p><p className="text-sm font-semibold text-amber-600 dark:text-amber-400">{inr(advAppliedAll)}</p></div>
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3"><p className="text-[11px] text-amber-600 dark:text-amber-400">Carried forward</p><p className="text-sm font-semibold text-amber-700 dark:text-amber-300">{inr(advanceBalance)}</p></div>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">When you record a payment, any shortfall between the salary due and the amount paid is automatically covered from advance — for example, ₹15,000 salary due and ₹5,000 paid uses ₹10,000 of advance and leaves the rest for later cycles. Cycles with no payment do not use advance.</p>
+          <p className="text-xs text-slate-400 leading-relaxed">Advance already given reduces outstanding. Any shortfall between salary due and payments is covered from advance automatically. If you pay more than the remaining due, the extra is treated as advance carried forward.</p>
           <div className="flex gap-2 flex-wrap">
             <FilterChip active={advScope === "all"} onClick={() => setAdvScope("all")}>All entries ({empAdvancesAll.length})</FilterChip>
             <FilterChip active={advScope === "cycle"} onClick={() => setAdvScope("cycle")}>This cycle ({monthAdvances.length})</FilterChip>
