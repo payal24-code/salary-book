@@ -302,10 +302,10 @@ export default function AttendanceSheetPage({ ctx }) {
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Bulk mark attendance <span className="text-[11px] font-normal text-amber-600 dark:text-amber-400">(temp — removed when 48-hour rule is added)</span></p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {companyId === "all" || employeeId === "all"
-                ? "Select a specific company and worker to mark days directly."
+                ? "Select a specific company and worker to pick up to a full cycle of days at once."
                 : lock
                   ? "This month is locked."
-                  : "Select day rows, then mark them Present or Absent. Holidays and future days can’t be selected."}
+                  : "Tick day rows for this worker (or Select all editable days — up to 30 days), then mark them Present or Absent. Holidays and future days can’t be selected."}
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

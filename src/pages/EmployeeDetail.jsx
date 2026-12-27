@@ -14,7 +14,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
     attendanceDays, holidays, monthLockFor, cycleForCompany, activeCycleForCompany,
     upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
     deleteEmployee, archiveEmployee, updateEmployee, transferEmployee,
-    saveAttendanceDay, deleteAttendanceDay, setDeduction,
+    saveAttendanceDay, deleteAttendanceDay, bulkSaveAttendanceDays, setDeduction,
     months, allMonths, currentMonth,
   } = ctx;
 
@@ -198,6 +198,9 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
             canEdit={!lock}
             onSave={(date, values) => saveAttendanceDay(employee.id, date, values)}
             onDelete={(day) => setConfirmDeleteDay(day)}
+            onBulkSave={async (selectedDays, status) => bulkSaveAttendanceDays(
+              selectedDays.map((day) => ({ employeeId: employee.id, day })), status
+            )}
           />
           {lock && <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 rounded-lg px-3 py-2">This month is locked. Unlock it from Calendar &amp; Month Locks to change attendance.</p>}
         </div>
