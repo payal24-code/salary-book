@@ -1,47 +1,55 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { inr } from "./utils";
+import { buildReportTable } from "./excel";
 
-/** Generates a real, downloadable salary-slip PDF for one employee/month. */
-export function downloadSalarySlip({ company, employee, monthLabel, presentDays, regularDays, extraDays = 0, extraPay = 0, otHours, lateMarks = 0, basic, ot, gross, lateCharge = 0, deduction = 0, advances, advanceBalance = 0, payments, outstanding }) {
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
+function safeName(value) {
+  return String(value || "Report").replace(/\s+/g, "_").replace(/[^A-Za-z0-9_-]/g, "");
+}
+
+/**
+ * Generates a clean landscape PDF report with one row per employee and the
+ * fields chosen in the Reports export dialog.
+ */
+export function downloadEmployeeSummaryPdf({ rows, columns, scopeLabel, monthLabel, includeTotals = true }) {
+  const { headers, chosen, body, totals } = buildReportTable(rows, columns, { includeTotals });
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
-  doc.setFontSize(16);
-  doc.text(company?.name || "Company", pageWidth / 2, 50, { align: "center" });
-  doc.setFontSize(10);
-  doc.setTextColor(120);
-  doc.text(company?.location || "", pageWidth / 2, 66, { align: "center" });
-  doc.setTextColor(0);
-  doc.setFontSize(12);
-  doc.text("Salary Slip", pageWidth / 2, 88, { align: "center" });
+  const addHeader = () => {
+    doc.setTextColor(30, 41, 59);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("SalaryBook — Payroll Report", 28, 30);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`${monthLabel}  ·  ${scopeLabel}  ·  ${rows.length} employee${rows.length === 1 ? "" : "s"}`, 28, 44);
+  };
 
-  doc.setFontSize(10);
-  doc.text(`Employee: ${employee.name}${employee.code ? ` (${employee.code})` : ""}`, 40, 120);
-  doc.text(`Month: ${monthLabel}`, 40, 136);
-  doc.text(`Present Days: ${presentDays}${extraDays ? ` (${regularDays} regular + ${extraDays} extra)` : ""}`, 40, 152);
-  doc.text(`OT Hours: ${otHours}`, 40, 168);
-  doc.text(`Late Marks: ${lateMarks}`, 40, 184);
+  const numericAlign = (colIndex) => (chosen[colIndex]?.numeric ? "right" : "left");
 
   autoTable(doc, {
-    startY: 202,
-    head: [["Description", "Amount"]],
-    body: [
-      [regularDays !== undefined ? `Basic Salary (${regularDays} days)` : "Basic Salary", inr(basic)],
-      ["Overtime Salary", inr(ot)],
-      ...(extraDays ? [[`Extra Paid Days (${extraDays} × daily wage)`, inr(extraPay)]] : []),
-      ["Gross Salary", inr(gross)],
-      [`Late Mark Charges (${lateMarks} × OT rate)`, "- " + inr(lateCharge)],
-      ["Salary After Late Marks", inr(gross - lateCharge)],
-      ["Other Deductions", "- " + inr(deduction)],
-      ["Advance Used This Cycle", "- " + inr(advances)],
-      ["Unused Advance Carried Forward", inr(advanceBalance)],
-      ["Payments This Cycle", "- " + inr(payments)],
-      ["Net Outstanding", inr(outstanding)],
-    ],
-    theme: "grid",
-    headStyles: { fillColor: [79, 70, 229] },
+    startY: 56,
+    head: [headers],
+    body: body.length ? body : [["No records for this selection"]],
+    foot: totals ? [totals] : undefined,
+    theme: "striped",
+    margin: { left: 28, right: 28, bottom: 34 },
+    styles: { font: "helvetica", fontSize: 7.5, cellPadding: 3.5, lineColor: [226, 232, 240], lineWidth: 0.4, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [79, 70, 229], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5 },
+    footStyles: { fillColor: [238, 242, 255], textColor: [30, 41, 59], fontStyle: "bold", fontSize: 7.5 },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: Object.fromEntries(chosen.map((_, i) => [i, { halign: numericAlign(i) }])),
+    didDrawPage: () => addHeader(),
   });
 
-  doc.save(`Salary_Slip_${employee.name.replace(/\s+/g, "_")}_${monthLabel.replace(/\s+/g, "_")}.pdf`);
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i += 1) {
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(148, 163, 184);
+    doc.text(`Page ${i} of ${pages}`, pageWidth - 28, doc.internal.pageSize.getHeight() - 16, { align: "right" });
+  }
+
+  doc.save(`Salary_Report_${safeName(scopeLabel)}_${safeName(monthLabel)}.pdf`);
 }

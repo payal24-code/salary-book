@@ -337,14 +337,14 @@ additions/removals are recorded in the **Activity Log**. Run
    open its calendar and tap it again to collapse it. Open a second name and
    confirm the first calendar closes.
 10. Mark a present day with late marks and confirm the charge equals
-    `late marks × OT rate`, appears in Overview/Reports/salary slip, and is
-    zeroed if the day is changed to absent.
+    `late marks × OT rate`, appears in Overview and Reports, and is zeroed if
+    the day is changed to absent.
 11. Create a company with a custom cycle (for example starts 25, ends 26,
     next month) and confirm the grid, totals, reports, advances/payments and
     lock labels all follow `25 Dec 2026 → 26 Jan 2027`.
-12. Open **Attendance Sheet** as owner and export it; confirm the on-screen
-    daily rows and exported `.xlsx` match for a worker, a company and all
-    companies.
+12. Open **Reports** as owner, choose month/company and all fields, then export
+    Excel and PDF; confirm one clean row per employee with Present, Absent, OT,
+    Late, Extra Days, earnings, advances, payments and dues.
 13. As an operator, confirm the employee list shows only names and IDs — no
     daily wage or OT rate — and that direct `employees` queries are blocked.
 14. Unlock all cycles, edit a company's custom cycle, and confirm existing
@@ -352,10 +352,10 @@ additions/removals are recorded in the **Activity Log**. Run
     any cycle is locked, the cycle edit should be rejected.
 15. Record a large advance (for example ₹20,000) where the cycle salary due is
     ₹15,000, then record a payment of ₹5,000. Confirm ₹10,000 is automatically
-    used from advance, ₹10,000 is carried forward, and outstanding is ₹0. A
-    cycle with no payment should leave the advance balance unchanged.
+    used from advance, ₹10,000 is carried forward, and outstanding is ₹0. An
+    advance given reduces outstanding immediately even before a payment.
 16. Archive an employee and confirm they vanish from Employees, search,
-    Attendance Sheet, Reports, Dashboard, operator view and Admin. Try to add
+    Reports, Dashboard, operator view and Admin. Try to add
     attendance or an advance for them and confirm the write is refused.
 17. Restore the same employee from **Archive** and confirm their records and
     editable state return unchanged.
@@ -508,7 +508,7 @@ PDF/Excel export in the Reports page.
 - **Build tooling**: React app now bundled with Vite instead of loading React/Babel/Tailwind from a CDN at runtime. This is what was likely causing your blank-page issue, and makes the app load much faster.
 - **Auth**: Supabase email/password login. Each person who signs up gets their own private data.
 - **Database**: `companies`, `employees`, `monthly_records`, `advances`, `payments` now live in Postgres (via Supabase) instead of one browser's localStorage — see `supabase/schema.sql`.
-- **Reports**: "Generate Salary Slip" and "Export Excel" now produce **real downloadable files** (PDF via jsPDF, Excel via SheetJS) — the original version only showed a fake success toast.
+- **Reports**: "Export Excel" and "Export PDF" ask for format, month, company, every field and totals before producing **real downloadable files** (Excel via SheetJS, PDF via jsPDF) — the original version only showed a fake success toast.
 - **Months**: no longer hardcoded to May–July 2026 — the app now always shows the last 6 months relative to today.
 
 ## One-time setup

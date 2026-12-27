@@ -3,7 +3,9 @@ import {
   DEFAULT_EXCEL_COLUMNS,
   EXCEL_COLUMNS,
   buildEmployeeSummaryRows,
+  buildReportTable,
   excelColumnWidths,
+  reportColumnWidths,
   selectExcelColumns,
 } from "../src/lib/excel.js";
 
@@ -66,12 +68,14 @@ assert.equal(rows[0].advanceGiven, 4500, "advance given counts entries dated ins
 assert.equal(rows[1].advanceGiven, 0);
 assert.ok(!("advanceUsed" in rows[0]), "advance used column is gone");
 
-assert.deepEqual(DEFAULT_EXCEL_COLUMNS, ["employeeId", "employee"]);
+assert.deepEqual(DEFAULT_EXCEL_COLUMNS, EXCEL_COLUMNS.map((c) => c.key), "Reports asks for every field by default");
 const defaults = selectExcelColumns(rows, DEFAULT_EXCEL_COLUMNS);
 assert.equal(defaults.length, 100);
-assert.deepEqual(Object.keys(defaults[0]), ["ID", "Name"]);
+assert.deepEqual(Object.keys(defaults[0]), EXCEL_COLUMNS.map((c) => c.label));
 assert.equal(defaults[0]["ID"], "X-1");
 assert.equal(defaults[0]["Name"], "Worker 1");
+assert.equal(defaults[0]["Present"], 22);
+assert.equal(defaults[0]["Absent"], 8);
 
 const custom = selectExcelColumns(rows, ["presentDays", "otHours", "dailyWage", "otRate", "advanceGiven", "advanceBalance"]);
 assert.deepEqual(
@@ -98,8 +102,17 @@ assert.equal(widths.length, EXCEL_COLUMNS.length);
 assert.ok(widths.every((w) => w.wch >= 8 && w.wch <= 40), "auto-sized column widths stay in a readable range");
 assert.ok(widths[Object.keys(all[0]).indexOf("Advance Given")].wch >= 15, "Advance Given column is pre-sized");
 
+const table = buildReportTable(rows, DEFAULT_EXCEL_COLUMNS, { includeTotals: true });
+assert.deepEqual(table.headers, EXCEL_COLUMNS.map((c) => c.label));
+assert.equal(table.body.length, 100, "clean report stays one row per employee");
+assert.equal(table.totals[table.headers.indexOf("TOTAL")] ?? table.totals[0], "TOTAL");
+assert.equal(table.totals[table.headers.indexOf("Present")], 2200);
+assert.equal(table.totals[table.headers.indexOf("Absent")], 800);
+assert.ok(reportColumnWidths([table.headers, ...table.body]).every((w) => w.wch >= 9 && w.wch <= 40));
+assert.equal(buildReportTable(rows, DEFAULT_EXCEL_COLUMNS, { includeTotals: false }).totals, null);
+
 console.log("ok  100 employees export as 100 rows with present days and combined OT hours");
 console.log("ok  Advance Given counts advances handed out in the cycle (not advance used)");
-console.log("ok  defaults are ID + Name, both deselectable, with short Excel headers");
+console.log("ok  defaults to every field in one table, all deselectable, with short Excel headers");
 console.log("ok  owner-selected columns control the file and auto-sized widths need no expanding");
 console.log("\nAll Excel export tests passed.");

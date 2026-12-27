@@ -13,20 +13,21 @@ export function excelColumnWidths(rows) {
   });
 }
 
-function saveSheet(rows, sheetName, fileName) {
-  const data = rows.length ? rows : [{ Message: "No records for this selection" }];
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  worksheet["!cols"] = excelColumnWidths(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-  XLSX.writeFile(workbook, fileName);
+/** Same auto-sizing for the clean array-of-arrays report table. */
+export function reportColumnWidths(aoa) {
+  if (!aoa?.length) return [];
+  const count = Math.max(...aoa.map((row) => row.length));
+  return Array.from({ length: count }, (_, col) => {
+    const width = Math.max(...aoa.map((row) => String(row[col] ?? "").length));
+    return { wch: Math.min(Math.max(width + 3, 9), 40) };
+  });
 }
 
 function safeName(value) {
   return String(value || "Report").replace(/\s+/g, "_").replace(/[^A-Za-z0-9_-]/g, "");
 }
 
-/** Single source of truth for the owner's Excel column chooser and file output. */
+/** Single source of truth for the Reports field chooser and file output. */
 export const EXCEL_COLUMN_GROUPS = [
   {
     label: "Identity",
@@ -39,45 +40,46 @@ export const EXCEL_COLUMN_GROUPS = [
   {
     label: "Employee rates",
     columns: [
-      { key: "dailyWage", label: "Wage" },
-      { key: "otRate", label: "OT Rate" },
+      { key: "dailyWage", label: "Wage", numeric: true },
+      { key: "otRate", label: "OT Rate", numeric: true },
     ],
   },
   {
     label: "Attendance",
     columns: [
-      { key: "presentDays", label: "Present" },
-      { key: "absentDays", label: "Absent" },
-      { key: "otHours", label: "OT Hrs" },
-      { key: "lateMarks", label: "Late" },
-      { key: "extraDays", label: "Extra Days" },
+      { key: "presentDays", label: "Present", numeric: true },
+      { key: "absentDays", label: "Absent", numeric: true },
+      { key: "otHours", label: "OT Hrs", numeric: true },
+      { key: "lateMarks", label: "Late", numeric: true },
+      { key: "extraDays", label: "Extra Days", numeric: true },
     ],
   },
   {
     label: "Salary",
     columns: [
-      { key: "basic", label: "Basic" },
-      { key: "otPay", label: "OT Pay" },
-      { key: "extraPay", label: "Extra Pay" },
-      { key: "gross", label: "Gross" },
-      { key: "lateCharge", label: "Late Chg" },
-      { key: "netPayable", label: "Net Pay" },
+      { key: "basic", label: "Basic", numeric: true },
+      { key: "otPay", label: "OT Pay", numeric: true },
+      { key: "extraPay", label: "Extra Pay", numeric: true },
+      { key: "gross", label: "Gross", numeric: true },
+      { key: "lateCharge", label: "Late Chg", numeric: true },
+      { key: "netPayable", label: "Net Pay", numeric: true },
     ],
   },
   {
     label: "Deductions & payments",
     columns: [
-      { key: "deduction", label: "Deduct" },
-      { key: "advanceGiven", label: "Advance Given" },
-      { key: "advanceBalance", label: "Adv Bal" },
-      { key: "payments", label: "Paid" },
-      { key: "outstanding", label: "Due" },
+      { key: "deduction", label: "Deduct", numeric: true },
+      { key: "advanceGiven", label: "Advance Given", numeric: true },
+      { key: "advanceBalance", label: "Adv Bal", numeric: true },
+      { key: "payments", label: "Paid", numeric: true },
+      { key: "outstanding", label: "Due", numeric: true },
     ],
   },
 ];
 
 export const EXCEL_COLUMNS = EXCEL_COLUMN_GROUPS.flatMap((group) => group.columns);
-export const DEFAULT_EXCEL_COLUMNS = ["employeeId", "employee"];
+// Reports default to every field in one table: "everything" before export.
+export const DEFAULT_EXCEL_COLUMNS = EXCEL_COLUMNS.map((c) => c.key);
 
 /**
  * Builds one summary row per employee for the selected cycle: present days,
@@ -147,8 +149,42 @@ export function selectExcelColumns(rows, columns) {
     Object.fromEntries(chosen.map((c) => [c.label, row[c.key] ?? ""])));
 }
 
-/** Exports one row per employee with only the selected columns to a real .xlsx file. */
-export function downloadEmployeeSummaryExcel({ rows, columns, scopeLabel, monthLabel }) {
-  const data = selectExcelColumns(rows, columns);
-  saveSheet(data, "Employee Summary", `Salary_Report_${safeName(scopeLabel)}_${safeName(monthLabel)}.xlsx`);
+/**
+ * Clean, flat report table used by both Excel and PDF: one row per employee,
+ * every chosen field, short headers, numeric cells kept numeric, optional totals.
+ */
+export function buildReportTable(rows, columns, { includeTotals = true } = {}) {
+  const chosen = EXCEL_COLUMNS.filter((c) => columns.includes(c.key));
+  const headers = chosen.map((c) => c.label);
+  const body = rows.map((row) => chosen.map((c) => row[c.key] ?? ""));
+  let totals = null;
+  if (includeTotals && body.length > 0) {
+    totals = headers.map((_, i) => {
+      const col = chosen[i];
+      if (!col.numeric) return i === 0 ? "TOTAL" : "";
+      return Number(body.reduce((s, r) => s + (Number(r[i]) || 0), 0).toFixed(2));
+    });
+    // Ensure the totals row always has a visible label.
+    const labelIndex = chosen.findIndex((c) => !c.numeric);
+    if (labelIndex === -1) totals[0] = "TOTAL";
+    else if (labelIndex !== 0) {
+      totals[0] = "";
+      totals[labelIndex] = "TOTAL";
+    }
+  }
+  return { headers, chosen, body, totals };
+}
+
+/** Exports one row per employee with the chosen fields as a clean, auto-sized .xlsx file. */
+export function downloadEmployeeSummaryExcel({ rows, columns, scopeLabel, monthLabel, includeTotals = true }) {
+  const { headers, body, totals } = buildReportTable(rows, columns, { includeTotals });
+  const aoa = [headers, ...body, ...(totals ? [totals] : [])];
+  const data = aoa.length > 1 ? aoa : [headers, ["No records for this selection"]];
+  const worksheet = XLSX.utils.aoa_to_sheet(data);
+  worksheet["!cols"] = reportColumnWidths(data);
+  // Filter the employee rows only (keep the totals row out of sorting/filtering).
+  worksheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, body.length), c: Math.max(0, headers.length - 1) } }) };
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Payroll Report");
+  XLSX.writeFile(workbook, `Salary_Report_${safeName(scopeLabel)}_${safeName(monthLabel)}.xlsx`);
 }

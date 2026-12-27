@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Icon from "../components/Icon";
-import { Button, Row } from "../components/UI";
+import { Badge, Button, Row } from "../components/UI";
 import { inr } from "../lib/utils";
 import { cycleDisplayLabel, cycleDisplayMonth } from "../lib/attendance";
-import { downloadSalarySlip } from "../lib/pdf";
-import ExcelExportDialog from "../components/ExcelExportDialog";
+import ReportExportDialog from "../components/ReportExportDialog";
+import { EXCEL_COLUMNS } from "../lib/excel";
 
 export default function ReportsPage({ ctx }) {
   const {
@@ -14,8 +14,7 @@ export default function ReportsPage({ ctx }) {
   } = ctx;
   const [month, setMonth] = useState(currentMonth);
   const [company, setCompany] = useState("all");
-  const [slipEmployee, setSlipEmployee] = useState(employees[0]?.id || "");
-  const [exportDialog, setExportDialog] = useState(null);
+  const [exportSetup, setExportSetup] = useState(null);
 
   const selectedCompany = companies.find((c) => c.id === company);
   const labelCompany = selectedCompany || companies[0];
@@ -35,48 +34,23 @@ export default function ReportsPage({ ctx }) {
     return acc;
   }, { gross: 0, lateCharges: 0, deductions: 0, advances: 0, payments: 0, outstanding: 0 });
 
-  const slipEmp = employees.find((e) => e.id === slipEmployee);
-  const slipCo = companies.find((c) => c.id === slipEmp?.companyId);
-  const slipData = slipEmp ? grossFor(slipEmp.id, month) : null;
-  const slipAdv = slipEmp ? advanceAppliedFor(slipEmp.id, month) : 0;
-  const slipAdvanceBalance = slipEmp ? advanceBalanceFor(slipEmp.id) : 0;
-  const slipPay = slipEmp ? paymentsForMonth(slipEmp.id, month).reduce((s, x) => s + x.amount, 0) : 0;
-  const slipDeduction = slipEmp ? deductionFor(slipEmp.id, month) : 0;
-
-  const companyLabel = company === "all" ? "All Companies" : companies.find((c) => c.id === company)?.name || "Report";
+  const companyLabel = company === "all" ? "All Companies" : selectedCompany?.name || "Report";
   const scopeMonthLabel = cycleDisplayLabel(labelCompany, month);
-  const slipMonthLabel = cycleDisplayLabel(slipCo || labelCompany, month);
 
-  const summaryArgs = {
+  const buildSummaryArgs = useCallback((monthKey, companyId) => ({
+    employees: employees.filter((e) => companyId === "all" || e.companyId === companyId),
     companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, advances,
-    paymentsForMonth, month, attendanceDays, holidays,
-  };
+    paymentsForMonth, month: monthKey, attendanceDays, holidays,
+  }), [employees, companies, grossFor, deductionFor, advanceAppliedFor, advanceBalanceFor, advances, paymentsForMonth, attendanceDays, holidays]);
 
-  const handleSlipDownload = () => {
-    if (!slipEmp || !slipData) return;
-    downloadSalarySlip({
-      company: slipCo, employee: slipEmp, monthLabel: slipMonthLabel,
-      presentDays: slipData.presentDays, regularDays: slipData.regularDays,
-      extraDays: slipData.extraDays, extraPay: slipData.extraPay,
-      otHours: slipData.otHours, lateMarks: slipData.lateMarks,
-      basic: slipData.basic, ot: slipData.ot, gross: slipData.gross, lateCharge: slipData.lateCharge,
-      advances: slipAdv, advanceBalance: slipAdvanceBalance, payments: slipPay, deduction: slipDeduction,
-      outstanding: slipData.gross - (slipData.lateCharge || 0) - slipDeduction - slipAdv - slipPay,
-    });
-    pushToast("Salary slip downloaded");
-  };
-
-  const handleExcelDownload = () => {
-    setExportDialog({
-      scopeLabel: companyLabel,
-      monthLabel: scopeMonthLabel,
-      summaryArgs: { ...summaryArgs, employees: scopedEmployees },
-    });
-  };
+  const openExport = (format) => setExportSetup({ format });
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Reports</h1><p className="text-sm text-slate-400 mt-0.5">Attendance sheets, salary summaries and printable slips</p></div>
+      <div>
+        <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">Reports</h1>
+        <p className="text-sm text-slate-400 mt-0.5">Choose scope and fields, then export everything in one clean Excel or PDF report</p>
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -96,14 +70,26 @@ export default function ReportsPage({ ctx }) {
         </label>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4">
-        <ReportCard icon="fileSheet" title="Excel Report" desc="One row per employee with present days, combined OT hours and the columns you choose.">
-          <p className="text-xs text-slate-400 mb-3">Scope: {companyLabel} · {scopeMonthLabel}</p>
-          <Button className="w-full" variant="secondary" onClick={handleExcelDownload}><Icon name="download" size={15} /> Export Excel</Button>
-        </ReportCard>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 shadow-sm">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Export Report</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Ask everything before export: format, month, company, every field (Present, Absent, OT, Late, Extra Days, earnings, advances, payments, dues) and totals.
+            </p>
+          </div>
+          <Badge tone="indigo">{EXCEL_COLUMNS.length} fields available</Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 mt-4">
+          <Button onClick={() => openExport("excel")}><Icon name="fileSheet" size={15} /> Export Excel</Button>
+          <Button variant="secondary" onClick={() => openExport("pdf")}><Icon name="fileText" size={15} /> Export PDF</Button>
+          <span className="text-xs text-slate-400">{companyLabel} · {scopeMonthLabel} · {scopedEmployees.length} employee{scopedEmployees.length === 1 ? "" : "s"}</span>
+        </div>
+      </div>
 
+      <div className="grid sm:grid-cols-2 gap-4">
         <ReportCard icon="reports" title="Monthly Summary" desc="Aggregate gross salary, late charges, advances, payments & outstanding for the month.">
-          <div className="space-y-2 text-sm mb-3">
+          <div className="space-y-2 text-sm">
             <Row label="Total Gross" value={inr(summary.gross)} />
             <Row label="Late Mark Charges" value={"- " + inr(summary.lateCharges)} tone="rose" />
             <Row label="Total Deductions" value={"- " + inr(summary.deductions)} tone="amber" />
@@ -114,62 +100,32 @@ export default function ReportsPage({ ctx }) {
         </ReportCard>
 
         <ReportCard icon="building" title="Company Breakdown" desc="Per-company breakdown of workforce cost and outstanding balances.">
-          <div className="space-y-2 text-sm mb-3 max-h-32 overflow-y-auto pr-1">
+          <div className="space-y-2 text-sm max-h-48 overflow-y-auto pr-1">
             {companies.map((c) => {
               const emps = employees.filter((e) => e.companyId === c.id);
               const out = emps.reduce((s, e) => s + outstandingFor(e.id, month), 0);
               return <Row key={c.id} label={c.name} value={inr(out)} />;
             })}
+            {companies.length === 0 && <p className="text-xs text-slate-400">No companies yet.</p>}
           </div>
         </ReportCard>
       </div>
 
-      <ReportCard icon="fileText" title="Salary Slip (PDF)" desc="Generate a printable salary slip for an individual employee.">
-        <select value={slipEmployee} onChange={(e) => setSlipEmployee(e.target.value)} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm mb-3">
-          {employees.map((e) => <option key={e.id} value={e.id}>{e.name} — {companies.find((c) => c.id === e.companyId)?.name}</option>)}
-        </select>
-        <Button className="w-full" onClick={handleSlipDownload} disabled={!slipEmp}><Icon name="download" size={15} /> Download Salary Slip</Button>
-      </ReportCard>
-
-      {slipEmp && slipData && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm p-6 max-w-lg mx-auto">
-          <div className="text-center mb-4 pb-4 border-b border-dashed border-slate-200 dark:border-slate-700">
-            <p className="text-xs text-slate-400 uppercase tracking-wide">Salary Slip Preview</p>
-            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mt-1">{slipCo?.name}</h3>
-            <p className="text-xs text-slate-400">{slipCo?.location}</p>
-          </div>
-          <div className="grid grid-cols-2 gap-y-2 text-sm mb-4">
-            <span className="text-slate-400">Employee</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipEmp.name}</span>
-            <span className="text-slate-400">Month</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipMonthLabel}</span>
-            <span className="text-slate-400">Present Days</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipData.presentDays}</span>
-            <span className="text-slate-400">OT Hours</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipData.otHours}</span>
-            <span className="text-slate-400">Late Marks</span><span className="text-right font-medium text-rose-600 dark:text-rose-400">{slipData.lateMarks}</span>
-            {slipEmp.code && <><span className="text-slate-400">Employee ID</span><span className="text-right font-medium text-slate-700 dark:text-slate-200">{slipEmp.code}</span></>}
-          </div>
-          <div className="space-y-2 text-sm border-t border-slate-100 dark:border-slate-800 pt-3">
-            <Row label="Basic Salary" value={inr(slipData.basic)} />
-            <Row label="Overtime Salary" value={inr(slipData.ot)} />
-            <Row label="Gross Salary" value={inr(slipData.gross)} bold />
-            <Row label="Late Mark Charges" value={"- " + inr(slipData.lateCharge || 0)} tone="rose" />
-            <Row label="Salary After Late Marks" value={inr(slipData.netPayable ?? slipData.gross - (slipData.lateCharge || 0))} />
-            <Row label="Other Deductions" value={"- " + inr(slipDeduction)} tone="amber" />
-            <Row label="Advance Used This Cycle" value={"- " + inr(slipAdv)} tone="amber" />
-            <Row label="Unused Advance Carried Forward" value={inr(slipAdvanceBalance)} tone="amber" />
-            <Row label="Payments This Cycle" value={"- " + inr(slipPay)} tone="green" />
-            <div className="border-t border-slate-100 dark:border-slate-800 pt-2"><Row label="Net Outstanding" value={inr(slipData.gross - (slipData.lateCharge || 0) - slipDeduction - slipAdv - slipPay)} bold tone="rose" /></div>
-          </div>
-        </div>
-      )}
-
-      {exportDialog && (
-        <ExcelExportDialog
+      {exportSetup && (
+        <ReportExportDialog
           open
-          onClose={() => setExportDialog(null)}
-          scopeLabel={exportDialog.scopeLabel}
-          monthLabel={exportDialog.monthLabel}
-          summaryArgs={exportDialog.summaryArgs}
-          onExported={(rowCount, columnCount) =>
-            pushToast(`Excel downloaded · ${rowCount} employee${rowCount === 1 ? "" : "s"} · ${columnCount} column${columnCount === 1 ? "" : "s"}`)}
+          initialFormat={exportSetup.format}
+          onClose={() => setExportSetup(null)}
+          month={month}
+          company={company}
+          onMonthChange={setMonth}
+          onCompanyChange={setCompany}
+          companies={companies}
+          allMonths={allMonths}
+          labelCompany={labelCompany}
+          buildSummaryArgs={buildSummaryArgs}
+          onExported={(rowCount, columnCount, format) =>
+            pushToast(`${format === "pdf" ? "PDF" : "Excel"} downloaded · ${rowCount} employee${rowCount === 1 ? "" : "s"} · ${columnCount} field${columnCount === 1 ? "" : "s"}`)}
         />
       )}
     </div>

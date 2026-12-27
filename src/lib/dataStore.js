@@ -420,7 +420,7 @@ export function useSalaryData(userId, pushToast) {
     pushToast("Attendance entry removed", "danger");
   }, [attendanceDays, archivedGuard, notifyError, reloadAll, syncLocalMonthly, pushToast, runWrite]);
 
-  // TEMP: bulk mark selected days present/absent from Attendance Sheet.
+  // TEMP: bulk mark selected days present/absent (remove when 48-hour rule is added).
   // Remove this once the 48-hour attendance entry rule is introduced.
   const bulkSaveAttendanceDays = useCallback(async (items, status) => {
     const mark = status === "absent" ? "absent" : "present";

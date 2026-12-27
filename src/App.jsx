@@ -22,7 +22,6 @@ import ReportsPage from "./pages/Reports";
 import AdminPage from "./pages/Admin";
 import TeamPage from "./pages/Team";
 import CalendarPage from "./pages/Calendar";
-import AttendanceSheetPage from "./pages/AttendanceSheet";
 import CorrectionsPage from "./pages/Corrections";
 import ArchivePage from "./pages/Archive";
 import ActivityPage from "./pages/Activity";
@@ -38,7 +37,6 @@ const NAV = [
   { key: "employees", label: "Employees", icon: "users" },
   { key: "archive", label: "Archive", icon: "archive" },
   { key: "calendar", label: "Calendar & Locks", icon: "calendar" },
-  { key: "attendanceSheet", label: "Attendance Sheet", icon: "fileSheet" },
   { key: "corrections", label: "Corrections", icon: "flag" },
   { key: "team", label: "Team", icon: "team" },
   { key: "reports", label: "Reports", icon: "reports" },
@@ -302,7 +300,6 @@ function AppShell() {
           {page === "employeeDetail" && <EmployeeDetailPage ctx={ctx} employeeId={selectedEmployeeId} back={() => navigate("employees")} />}
           {page === "archive" && <ArchivePage ctx={ctx} />}
           {page === "calendar" && <CalendarPage ctx={ctx} />}
-          {page === "attendanceSheet" && <AttendanceSheetPage ctx={ctx} />}
           {page === "corrections" && <CorrectionsPage ctx={ctx} />}
           {page === "reports" && <ReportsPage ctx={ctx} />}
           {page === "team" && <TeamPage ctx={ctx} />}
