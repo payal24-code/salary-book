@@ -304,6 +304,53 @@ export function useSalaryData(userId, pushToast) {
     pushToast("Monthly record saved");
   }, [userId, archivedGuard, notifyError, pushToast, reloadAll, runWrite]);
 
+  /**
+   * Owner-only "Fill manually" for a cycle: stores total Present Days and OT
+   * Hours directly. If the cycle has day-by-day rows, they are replaced so the
+   * manual totals actually drive salary, reports and outstanding (daily rows
+   * take precedence over monthly summaries).
+   */
+  const fillAttendanceManually = useCallback(async (employeeId, month, data) => {
+    if (archivedGuard(employeeId)) return false;
+    const emp = employees.find((e) => e.id === employeeId);
+    const company = companies.find((c) => c.id === emp?.companyId);
+    if (!emp || !company) return false;
+    const { start, end } = cycleDateRange(company, month);
+    if (monthLocks.some((l) => l.companyId === emp.companyId && l.month === month)) {
+      notifyError(new Error("This cycle is locked. Unlock it from Calendar & Month Locks first."));
+      return false;
+    }
+    const existingDays = attendanceDays.filter((d) =>
+      d.employeeId === employeeId && d.day >= start && d.day <= end);
+    if (existingDays.length) {
+      const { error: delError } = await runWrite(() => supabase
+        .from("attendance_days")
+        .delete()
+        .eq("employee_id", employeeId)
+        .gte("day", start)
+        .lte("day", end));
+      if (delError) { notifyError(delError); reloadAll(); return false; }
+      setAttendanceDays((rows) => rows.filter((d) =>
+        !(d.employeeId === employeeId && d.day >= start && d.day <= end)));
+    }
+    const totals = {
+      presentDays: Math.max(0, Number(data.presentDays) || 0),
+      otHours: Math.max(0, Number(data.otHours) || 0),
+    };
+    const { error } = await runWrite(() => supabase.from("monthly_records").upsert({
+      user_id: userId, employee_id: employeeId, month,
+      present_days: totals.presentDays, ot_hours: totals.otHours,
+    }, { onConflict: "employee_id,month" }));
+    if (error) { notifyError(error); reloadAll(); return false; }
+    setMonthlyRecords((rows) => rows.some((r) => r.employeeId === employeeId && r.month === month)
+      ? rows.map((r) => (r.employeeId === employeeId && r.month === month ? { ...r, ...totals } : r))
+      : [...rows, { id: `temp_${Date.now()}`, employeeId, month, deduction: 0, ...totals }]);
+    pushToast(existingDays.length
+      ? `Manual totals saved · ${existingDays.length} day entries replaced`
+      : "Manual totals saved");
+    return true;
+  }, [employees, companies, monthLocks, attendanceDays, userId, archivedGuard, notifyError, reloadAll, runWrite, pushToast]);
+
   /* ---------------- Advances ---------------- */
   const addAdvance = useCallback(async (employeeId, data) => {
     if (archivedGuard(employeeId)) return;
@@ -594,7 +641,7 @@ export function useSalaryData(userId, pushToast) {
     holidays, attendanceDays, monthLocks, corrections, activityLog,
     addCompany, updateCompany, deleteCompany,
     addEmployee, updateEmployee, deleteEmployee, archiveEmployee, unarchiveEmployee, transferEmployee,
-    upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
+    upsertMonthlyRecord, fillAttendanceManually, addAdvance, deleteAdvance, addPayment, deletePayment,
     saveAttendanceDay, deleteAttendanceDay, bulkSaveAttendanceDays,
     addHoliday, deleteHoliday,
     setDeduction, lockMonth, unlockMonth,

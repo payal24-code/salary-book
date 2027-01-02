@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
-import { Button, Badge, Row, FilterChip, StatCard, Modal, ConfirmDialog, ListTable } from "../components/UI";
+import { Button, Badge, Row, FilterChip, StatCard, Modal, ConfirmDialog, ListTable, Field, TextInput, inputCls } from "../components/UI";
 import PasswordConfirmDialog from "../components/PasswordConfirmDialog";
 import { MonthlyRecordForm, AdvanceForm, PaymentForm, EmployeeForm, DeductionForm } from "../components/Forms";
 import AttendanceGrid from "../components/AttendanceGrid";
@@ -14,7 +14,7 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
     attendanceDays, holidays, monthLockFor, cycleForCompany, activeCycleForCompany,
     upsertMonthlyRecord, addAdvance, deleteAdvance, addPayment, deletePayment,
     deleteEmployee, archiveEmployee, updateEmployee, transferEmployee,
-    saveAttendanceDay, deleteAttendanceDay, bulkSaveAttendanceDays, setDeduction,
+    saveAttendanceDay, deleteAttendanceDay, bulkSaveAttendanceDays, fillAttendanceManually, setDeduction,
     months, allMonths, currentMonth,
   } = ctx;
 
@@ -37,6 +37,11 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const [dedModal, setDedModal] = useState(false);
   const [confirmDeleteDay, setConfirmDeleteDay] = useState(null);
   const [extraMonths, setExtraMonths] = useState([]);
+  const [fillModal, setFillModal] = useState(false);
+  const [fillCycle, setFillCycle] = useState("");
+  const [fillPresentDays, setFillPresentDays] = useState("");
+  const [fillOtHours, setFillOtHours] = useState("");
+  const [confirmFillReplace, setConfirmFillReplace] = useState(false);
 
   if (!employee) {
     return (
@@ -72,6 +77,40 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
   const olderMonths = allMonths.filter((m) => !recentKeys.includes(m.key));
   const chipKeys = [...new Set([...recentKeys, ...(recentKeys.includes(month) ? [] : [month])])].sort();
   const historyKeys = [...new Set([...recentKeys, ...extraMonths, ...(recentKeys.includes(month) ? [] : [month])])].sort();
+
+  // Owner-only "Fill manually": pick any known cycle and enter its totals.
+  const fillCycleOptions = [...new Set([...allMonths.map((m) => m.key), month])].sort().reverse();
+  const activeFillCycle = fillCycle || month;
+  const fillRange = cycleForCompany(employee.companyId, activeFillCycle);
+  const fillLock = monthLockFor(employee.companyId, activeFillCycle);
+  const fillDayCount = attendanceDays.filter((d) =>
+    d.employeeId === employee.id && d.day >= fillRange.start && d.day <= fillRange.end).length;
+
+  const openFillModal = () => {
+    setFillCycle(month);
+    const totals = grossFor(employee.id, month);
+    setFillPresentDays(String(totals.presentDays));
+    setFillOtHours(String(totals.otHours));
+    setFillModal(true);
+  };
+  const changeFillCycle = (key) => {
+    setFillCycle(key);
+    const totals = grossFor(employee.id, key);
+    setFillPresentDays(String(totals.presentDays));
+    setFillOtHours(String(totals.otHours));
+  };
+  const submitFill = async () => {
+    if (fillLock) return;
+    const ok = await fillAttendanceManually(employee.id, activeFillCycle, {
+      presentDays: Number(fillPresentDays) || 0,
+      otHours: Number(fillOtHours) || 0,
+    });
+    if (ok !== false) {
+      setFillModal(false);
+      setConfirmFillReplace(false);
+      if (activeFillCycle !== month) setMonth(activeFillCycle);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -183,9 +222,14 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Day-by-day attendance — {monthLabel}</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Monthly totals are calculated from these entries.</p>
+              <p className="text-xs text-slate-400 mt-0.5">Totals come from these day entries, or use “Fill manually” to enter a cycle&apos;s totals directly.</p>
             </div>
-            {lock && <Badge tone="rose">Locked {lock.month}</Badge>}
+            <div className="flex items-center gap-2 flex-wrap">
+              {lock && <Badge tone="rose">Locked {lock.month}</Badge>}
+              <Button variant="secondary" onClick={openFillModal} title="Owner only: enter total Present Days and OT Hours for a cycle">
+                <Icon name="edit" size={14} /> Fill manually
+              </Button>
+            </div>
           </div>
           <AttendanceGrid
             employee={employee}
@@ -350,6 +394,49 @@ export default function EmployeeDetailPage({ ctx, employeeId, back }) {
         </div>
       )}
 
+      <Modal open={fillModal} onClose={() => setFillModal(false)} title="Fill manually — attendance totals">
+        <p className="text-xs text-slate-400 mb-4">
+          Owner-only: choose a cycle, then enter its total Present Days and OT Hours. No per-day marking needed.
+        </p>
+        <Field label="Cycle">
+          <select value={activeFillCycle} onChange={(e) => changeFillCycle(e.target.value)} className={inputCls}>
+            {fillCycleOptions.map((key) => (
+              <option key={key} value={key}>{cycleDisplayMonth(company, key)}</option>
+            ))}
+          </select>
+        </Field>
+        <p className="text-[11px] text-slate-400 -mt-2 mb-4">{cycleDisplayLabel(company, activeFillCycle)} · {fillRange.start} → {fillRange.end}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Present Days (total)">
+            <TextInput type="number" min="0" max="31" value={fillPresentDays} onChange={(e) => setFillPresentDays(e.target.value)} />
+          </Field>
+          <Field label="OT Hours (total)">
+            <TextInput type="number" min="0" step="0.5" value={fillOtHours} onChange={(e) => setFillOtHours(e.target.value)} />
+          </Field>
+        </div>
+        {fillLock && (
+          <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 rounded-lg px-3 py-2 mb-3">
+            This cycle is locked. Unlock it from Calendar &amp; Month Locks to change totals.
+          </p>
+        )}
+        {!fillLock && fillDayCount > 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 rounded-lg px-3 py-2 mb-3">
+            This cycle has {fillDayCount} day-by-day attendance entr{fillDayCount === 1 ? "y" : "ies"}. Saving these totals will replace those entries so the totals take effect everywhere.
+          </p>
+        )}
+        <div className="flex justify-end gap-2 mt-2">
+          <Button variant="secondary" onClick={() => setFillModal(false)}>Cancel</Button>
+          <Button disabled={!!fillLock} onClick={() => (fillDayCount > 0 ? setConfirmFillReplace(true) : submitFill())}>Save Totals</Button>
+        </div>
+      </Modal>
+      <ConfirmDialog
+        open={confirmFillReplace}
+        danger={false}
+        title="Replace day-by-day entries?"
+        message={`This removes ${fillDayCount} day-level attendance entr${fillDayCount === 1 ? "y" : "ies"} for ${cycleDisplayLabel(company, activeFillCycle)} and saves ${Number(fillPresentDays) || 0} Present Days and ${Number(fillOtHours) || 0} OT Hours as the cycle totals instead.`}
+        onCancel={() => setConfirmFillReplace(false)}
+        onConfirm={submitFill}
+      />
       <Modal open={monthModal} onClose={() => setMonthModal(false)} title={`Update ${monthLabel} Record`}>
         <MonthlyRecordForm initial={{ presentDays, otHours }} onClose={() => setMonthModal(false)} onSubmit={(data) => upsertMonthlyRecord(employee.id, month, data)} />
       </Modal>

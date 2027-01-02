@@ -321,7 +321,10 @@ additions/removals are recorded in the **Activity Log**. Run
    code to `FARM` and confirm all employees are renumbered in created order.
    Confirm there is no company prefix field and no per-employee ID field.
 2. Open an employee → **Daily Attendance**; mark a few days and confirm the
-   monthly totals, Overview and Reports all update.
+   monthly totals, Overview and Reports all update. Use **Fill manually**
+   (owner-only) to select a cycle and enter total Present Days and OT Hours
+   directly; if that cycle already has day entries, confirm the replacement
+   prompt and confirm the new totals drive salary, reports and dues.
 3. Add a company holiday in **Calendar & Locks**; confirm it shows as `H` in
    the grid and is skipped by the 7-day warning.
 4. Leave 7 eligible days unmarked and confirm the warning appears but no
